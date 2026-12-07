@@ -294,6 +294,12 @@ está parado sin hacer nada busca un hueco aunque no esté justo al lado.
 - Turnos y horarios, horas extra, vacaciones, bajas, formación, despidos
   (con coste de indemnización), conflictos entre empleados.
 
+### 5.4.1 Empiezas solo: el gestor lo hace todo
+Al comprar un local no hay plantilla. Tú cocinas (tarea «cocinar»: vas al fogón, pones los platos y se hacen solos), sirves, limpias y haces los pedidos. Modos de cobertura: sala, limpieza, cocina o todo. Al contratar, cada puesto libera esa parte de tu trabajo. El rol **Compras** automatiza los pedidos con un 3–12 % de descuento.
+
+### 5.4.2 Planificador semanal
+Módulo «Planificador» del ordenador: por cada día de la semana, abierto/cerrado, hora de apertura, hora de cierre (mín. 8 h, máx. 20 h) y última entrada, con una estimación de afluencia por día. Los días cerrados no entra nadie ni hay inspecciones, pero se pagan alquiler y nóminas.
+
 ### 5.5 Proveedores e inventario
 - Varios proveedores por categoría: precio, calidad, fiabilidad, plazo de entrega,
   pedido mínimo.
@@ -301,6 +307,9 @@ está parado sin hacer nada busca un hueco aunque no esté justo al lado.
   congelado con capacidad limitada.
 - **Mermas**: caducidad, errores de cocina, robos (con baja moral).
 - Pedido manual o automático por stock mínimo.
+
+### 5.5.1 Pedidos manuales
+Sin rol Compras los pedidos son manuales («Pedidos y cocina»): fijas el stock objetivo por ingrediente y pides; llega a las 11:00 del día siguiente. A las 10:00 hay un aviso si falta stock.
 
 ### 5.6 Carta y cocina
 - Tipos de cocina: mediterránea, italiana, japonesa, mexicana, hamburguesería,
@@ -311,6 +320,9 @@ está parado sin hacer nada busca un hueco aunque no esté justo al lado.
   los precios reales de compra. Muestra margen y % de coste.
 - Popularidad de cada plato (ingeniería de menú: estrellas, caballos, puzzles, perros).
 - Alérgenos, menú del día, platos de temporada.
+
+### 5.6.1 Muebles y electrodomésticos de cocina
+La zona Cocina es equipable (pestaña «Cocina» en construcción): fogón, horno, plancha, nevera, mesa de acero, fregadero, lavavajillas y campana. Cada receta exige equipo (tortilla/paella: fuego; pollo: horno; entrecot: plancha; flan: nevera; macarrones: fuego+horno); sin él, el plato no se cocina. Fogones/hornos aumentan la capacidad simultánea, la mesa acelera, fregadero/lavavajillas/campana mejoran la limpieza.
 
 ### 5.7 Clientes
 - Son los vecinos del barrio (apartado 5.1.1): perfil, rasgos, presupuesto, gustos,

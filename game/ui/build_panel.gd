@@ -6,7 +6,7 @@ extends Control
 
 signal done
 
-const TABS := [["mesas", "Mesas"], ["decoracion", "Decoración"], ["luces", "Luces"], ["suelos", "Suelos"],
+const TABS := [["mesas", "Mesas"], ["decoracion", "Decoración"], ["luces", "Luces"], ["cocina", "Cocina"], ["suelos", "Suelos"],
 		["paredes", "Paredes"], ["ventanas", "Ventanas"], ["cuadros", "Cuadros"], ["habitaciones", "Habitaciones"]]
 const PAPER := Color("fffaf2")
 const INK := Color("37474f")
@@ -325,7 +325,24 @@ class Icon extends Control:
 				draw_texture_rect(tex, rect, false)
 
 
+## Lo que aporta un equipo de cocina, en pocas palabras.
+static func _kitchen_benefit(def: Dictionary) -> String:
+	var parts: PackedStringArray = []
+	var tags: Array = def.get("equipo", [])
+	if not tags.is_empty():
+		parts.append(", ".join(tags))
+	if int(def.get("capacidad", 0)) > 0:
+		parts.append("+%d plato" % int(def["capacidad"]))
+	if float(def.get("rapidez", 0.0)) > 0.0:
+		parts.append("−%d %% tiempo" % roundi(float(def["rapidez"]) * 100.0))
+	if float(def.get("limpieza", 0.0)) > 0.0:
+		parts.append("limpieza +%d" % int(def["limpieza"]))
+	return " · ".join(parts)
+
+
 static func _benefit(def: Dictionary) -> String:
+	if def.get("categoria", "") == "cocina":
+		return _kitchen_benefit(def)
 	if def.get("tipo", "") == "mesa":
 		var text := "%d plazas" % int(def["plazas"])
 		if float(def.get("ambiente", 0)) > 0.0:

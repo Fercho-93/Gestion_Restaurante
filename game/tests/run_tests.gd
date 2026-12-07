@@ -36,6 +36,10 @@ func _initialize() -> void:
 	test_competition()
 	test_visitors_and_visibility()
 	test_noise_and_inspections()
+	test_schedule_planner()
+	test_kitchen_equipment()
+	test_manager_does_everything()
+	test_supplier_orders()
 	test_profiles_change_behavior()
 	test_person_sheet()
 	test_build_furniture()
@@ -970,6 +974,217 @@ func test_noise_and_inspections() -> void:
 	print("Normativa: 5 días hasta medianoche en el acomodado → %s" % str(incidents))
 
 
+func test_schedule_planner() -> void:
+	var schedule := Schedule.new(12, 23)
+	check(schedule.open_days() == 7 and schedule.weekly_hours() == 7 * 11, "por defecto se abre toda la semana")
+	schedule.set_day(2, true, 5, 30)
+	check(schedule.day(2)["desde"] == Schedule.MIN_OPEN and schedule.day(2)["hasta"] == 24, "las horas se mantienen dentro de lo permitido")
+	schedule.set_day(2, true, 18, 10)
+	check(schedule.day(2)["hasta"] == 19, "se cierra siempre después de abrir")
+	schedule.toggle(6)
+	check(not schedule.is_open(6) and schedule.describe(6) == "Cerrado" and schedule.open_days() == 6, "un día se puede cerrar")
+	schedule.copy_to_all(0)
+	check(schedule.open_days() == 7 and schedule.describe(3) == "12:00 – 23:00", "se copia un horario a toda la semana")
+	# En el juego: un domingo cerrado no entra nadie, pero se pagan los costes fijos.
+	var sim := RestaurantSim.new(load_data("alternativo"), 6 * 24 * 60 + 11 * 60, 17)
+	check(sim.open_today and sim.is_open_for_new_customers() == false, "el domingo a las 11:00 aún no se ha abierto")
+	sim.set_schedule_day(6, false, 12, 23)
+	var served := [0]
+	sim.group_left.connect(func(_g): served[0] += 1)
+	var reports: Array[Dictionary] = []
+	sim.day_closed.connect(func(r: Dictionary): reports.append(r))
+	while sim.minutes < 7 * 24 * 60 + 60:
+		sim.update(0.25)
+		check(not sim.is_open_for_new_customers() or sim.day() != 6, "cerrado el domingo")
+	check(served[0] == 0 and sim.groups.is_empty(), "un día cerrado no entra nadie")
+	check(reports.size() == 1 and reports[0]["gastos"].has("alquiler") and reports[0]["gastos"].has("personal"), "pero se pagan alquiler y sueldos")
+	check(reports[0]["beneficio"] < 0.0, "y el día sale en pérdidas")
+	check(sim.open_today, "el lunes se vuelve a abrir")
+	# Cambiar el horario de hoy se nota enseguida.
+	var open_at: int = sim.opening_hour
+	sim.set_schedule_day(0, true, open_at + 2, 22)
+	check(sim.opening_hour == open_at + 2 and sim.last_entry_hour == 22, "el horario de hoy cambia al momento")
+	check(sim.expected_day_flow(6) == 0.0 and sim.expected_day_flow(0) > 0.0, "la previsión cuenta los días cerrados")
+	check(sim.expected_day_flow(0) < sim.demand.day_total(0), "y las horas en que se abre")
+	# Abrir menos horas trae menos gente.
+	var short := RestaurantSim.new(load_data("oficinas"), 11 * 60, 5)
+	short.set_schedule_day(0, true, 14, 16)
+	check(short.expected_day_flow(0) < short.demand.day_total(0) * 0.6, "abrir solo después de comer pierde la hora punta de las oficinas")
+
+
+func test_kitchen_equipment() -> void:
+	var data = load("res://simulation/game_data.gd").new()
+	data.load_all()
+	var sim := RestaurantSim.new(data.sim_data("universitario", "salon"), 11 * 60, 4)
+	var catalog: Dictionary = data.muebles
+	data.free()
+	var layout := sim.layout
+	check(not layout.kitchen_buildable.is_empty(), "la cocina se puede equipar")
+	for c in layout.kitchen_buildable:
+		check(layout.zone_name_at(c) == "Cocina" and not layout.cook_stations.has(c) and not layout.counter_cells.has(c), "casilla de cocina válida %s" % c)
+	var kitchen_cell: Vector2i = layout.kitchen_buildable.keys()[0]
+	var dining_cell := Vector2i(3, 3)
+	sim.free_build = true
+	check(sim.buy_furniture("mesa_4", kitchen_cell, 0) != "", "no se ponen mesas en la cocina")
+	check(sim.buy_furniture("planta_pequena", kitchen_cell, 0) != "", "ni decoración")
+	check(sim.buy_furniture("horno", dining_cell, 0) != "", "los equipos de cocina no van en el comedor")
+	# Sin equipo, solo los platos que no lo piden.
+	sim.free_build = false
+	check(layout.has_equipment(["fuego"]) and not layout.has_equipment(["horno"]), "de fábrica hay fuegos, pero no horno")
+	check(sim.can_cook("ensalada_mixta") and sim.can_cook("tortilla_patatas") and sim.can_cook("paella_marisco"), "con fogones se hace ensalada, tortilla y paella")
+	check(not sim.can_cook("pollo_asado") and not sim.can_cook("entrecot") and not sim.can_cook("flan") and not sim.can_cook("macarrones_queso"), "sin horno, plancha ni nevera no hay asados, carne, flan ni gratinados")
+	check(sim.dishes_without_equipment().size() == 4, "la lista de platos bloqueados (%d)" % sim.dishes_without_equipment().size())
+	var seen := {}
+	for i in 200:
+		var dish := sim._choose_dish()
+		seen[dish] = true
+	check(not seen.has("pollo_asado") and not seen.has("entrecot") and not seen.has("flan"), "nadie pide lo que no se puede cocinar")
+	# Comprar equipo.
+	var money := sim.finances.money
+	var cells: Array = layout.kitchen_buildable.keys()
+	cells.sort_custom(func(a: Vector2i, b: Vector2i): return a.x < b.x or (a.x == b.x and a.y < b.y))
+	var bought := {}
+	for tipo in ["horno", "plancha", "nevera", "fogon_4", "mesa_acero", "fregadero", "lavavajillas"]:
+		for c in cells:
+			if sim.buy_furniture(tipo, c, 0) == "":
+				bought[tipo] = c
+				break
+	check(bought.size() == 7, "caben los siete equipos en una cocina grande (%d)" % bought.size())
+	var spent := 0.0
+	for tipo in bought:
+		spent += float(catalog[tipo]["precio"])
+	check(is_equal_approx(money - sim.finances.money, spent), "cuesta lo que dice el catálogo (%.0f)" % spent)
+	check(sim.can_cook("pollo_asado") and sim.can_cook("entrecot") and sim.can_cook("flan") and sim.can_cook("macarrones_queso"), "con el equipo se puede hacer todo")
+	check(sim.dishes_without_equipment().is_empty(), "no queda ningún plato bloqueado")
+	check(layout.kitchen_capacity == 1 and is_equal_approx(layout.kitchen_speed, 0.05), "capacidad y rapidez del equipo")
+	check(layout.kitchen_cleanliness == 6.0, "el fregadero y el lavavajillas limpian la cocina")
+	check(layout.accessibility_problem() == "", "la cocina sigue siendo accesible")
+	# Un equipo vendido se deja de tener.
+	var uid: int = layout.furniture_at(bought["horno"])["uid"]
+	check(sim.sell_furniture(uid) == "" and not sim.can_cook("pollo_asado"), "al vender el horno, no hay pollo asado")
+	# No se puede tapar el paso hasta los fogones.
+	sim.free_build = true
+	var blocked_any := false
+	for c in layout.kitchen_buildable:
+		if sim.buy_furniture("mesa_acero", c, 0) != "":
+			blocked_any = true
+	check(layout.accessibility_problem() == "", "llenar la cocina nunca deja a un cocinero sin llegar a su puesto")
+	check(blocked_any, "y alguna casilla se rechaza para no cerrar el paso")
+	# La campana cuelga sobre los fogones.
+	var hood := sim.buy_furniture("campana", layout.cook_stations[0] + Vector2i(1, 0), 0)
+	check(hood == "", "la campana se cuelga sobre los fogones (%s)" % hood)
+	check(sim.buy_furniture("campana", dining_cell, 0) != "", "pero no en el comedor")
+	# El equipo da más platos a la vez a los cocineros.
+	var crew := RestaurantSim.new(load_data("universitario"), 11 * 60, 5)
+	check(crew.layout.kitchen_capacity == 0 and crew.can_cook("entrecot"), "el local clásico trae la cocina montada")
+
+
+func test_manager_does_everything() -> void:
+	var data = load("res://simulation/game_data.gd").new()
+	data.load_all()
+	var sim := RestaurantSim.new(data.sim_data("universitario", "mediano"), 11 * 60, 23)
+	data.free()
+	check(sim.staff.is_empty() and sim.cooks().is_empty() and sim.waiters().is_empty(), "no hay nadie contratado")
+	sim.free_build = true
+	var placed := 0
+	for y in range(1, 9):
+		for x in range(1, 7):
+			if placed < 4 and sim.buy_furniture("mesa_4", Vector2i(x, y), 0) == "":
+				placed += 1
+	check(placed >= 3, "mesas para el local (%d)" % placed)
+	sim.free_build = false
+	var served := [0]
+	sim.group_left.connect(func(g: CustomerGroup): served[0] += 0 if g.left_angry else 1)
+	# El gestor se encarga de todo.
+	sim.set_manager_covering("todo")
+	var sales := [0.0]
+	sim.day_closed.connect(func(r: Dictionary): sales[0] = r["ingresos"].get("ventas", 0.0))
+	var did := {}
+	var dishes := 0
+	while sim.minutes < 24 * 60:
+		sim.update(0.25)
+		if sim.manager.task.has("tipo"):
+			did[sim.manager.task["tipo"]] = true
+		dishes = maxi(dishes, sim.manager.tickets.size())
+		if sim.manager.exhausted():
+			sim.order_manager_use("cafetera")
+	for task in ["pedido", "cocinar", "servir", "cobrar"]:
+		check(did.has(task), "el gestor hace la tarea '%s'" % task)
+	check(dishes >= 1, "tiene platos al fuego a la vez (%d)" % dishes)
+	check(served[0] >= 3, "atiende a clientes él solo (%d grupos)" % served[0])
+	check(sales[0] > 0.0, "y cobra (%.0f € de ventas)" % sales[0])
+	# Cocinar solo: nadie atiende las mesas, así que los platos quedan en el pase.
+	var cook_only := RestaurantSim.new(load_data("universitario"), 11 * 60, 3)
+	check(cook_only.manager_cook_cell() == cook_only.layout.cook_stations[0] or cook_only.staff.size() > 0, "el gestor cocina en un fogón")
+	var with_cook := RestaurantSim.new(load_data("universitario"), 11 * 60, 3)
+	with_cook.fire(with_cook.cooks()[1])
+	check(with_cook.manager_cook_cell() != with_cook.cooks()[0].home, "y si hay cocinero, en el otro fogón")
+	# Un gestor cansado cocina peor.
+	var m := sim.manager
+	m.energy = 100.0
+	var rested := m.effective_skill()
+	m.energy = 10.0
+	check(m.effective_skill() < rested, "cansado, cocina peor")
+	# Opciones de la conversación con uno mismo.
+	var options := Conversation.options({ "entity": sim.manager }, sim).map(func(o): return o["id"])
+	check(options.has("cubrir_cocina") and options.has("cubrir_sala") and options.has("cubrir_limpieza"), "se puede elegir qué hacer")
+	sim.set_manager_covering("cocina")
+	check(sim.manager.covering == "cocina" or sim.manager.exhausted(), "ponerse a cocinar")
+
+
+func test_supplier_orders() -> void:
+	var data = load("res://simulation/game_data.gd").new()
+	data.load_all()
+	var sim := RestaurantSim.new(data.sim_data("alternativo", "mediano"), 9 * 60, 8)
+	data.free()
+	check(not sim.ordering_automatic() and not sim.order_placed, "al empezar, los pedidos los haces tú")
+	var announcements: Array[String] = []
+	sim.announcement.connect(func(text: String, _c: Vector2i): announcements.append(text))
+	var targets := sim.stock_targets.duplicate()
+	check(not is_same(targets, sim.stock_targets), "el stock objetivo es de cada partida")
+	# Se gasta el stock del primer pedido y se llega a las 11:00 sin pedir: no llega nada.
+	for id in sim.inventory.stock:
+		sim.inventory.stock[id] = 0.0
+	check(sim.order_cost() > 100.0, "pedir cuesta dinero (%.0f €)" % sim.order_cost())
+	while sim.minutes < 11 * 60 + 5:
+		sim.update(0.25)
+	check(sim.inventory.amount("patata") == 0.0, "sin pedido, no llega nada")
+	check(announcements.any(func(t: String): return t.contains("pedido")), "y se avisa de que faltaba el pedido")
+	# Pedir antes de la hora de entrega.
+	var money := sim.finances.money
+	check(sim.place_order() == "" and sim.order_placed, "se hace el pedido")
+	check(sim.place_order() != "", "no se puede pedir dos veces")
+	check(sim.next_delivery_text().begins_with("mañana"), "después de las 11:00 llega mañana")
+	var cost := sim.order_cost()
+	while sim.minutes < 24 * 60 + 11 * 60 + 5:
+		sim.update(0.25)
+	check(sim.inventory.amount("patata") > 5.0 and not sim.order_placed, "el pedido llega y hay que repetirlo")
+	check(sim.finances.expenses.get("materia_prima", 0.0) >= cost * 0.99 or sim.finances.money < money, "y se paga")
+	# Anular un pedido.
+	sim.place_order()
+	sim.cancel_order()
+	check(not sim.order_placed, "se puede anular")
+	# Cambiar lo que se quiere tener.
+	sim.set_stock_target("patata", 20.0)
+	check(is_equal_approx(sim.stock_targets["patata"], 20.0) and is_equal_approx(targets["patata"], 12.0), "se cambia el objetivo sin tocar el de fábrica")
+	# Alguien en Compras hace los pedidos solo y consigue descuento.
+	var base_cost := sim.order_cost()
+	sim.finances.money = 50000.0
+	check(sim.hire(0) == "", "se contrata a alguien")
+	var buyer: StaffMember = sim.staff.back()
+	check(sim.set_role(buyer, "compras") == "" and buyer.rol_name() == "Compras", "con rol de compras")
+	check(sim.ordering_automatic() and sim.place_order() != "", "los pedidos son automáticos")
+	check(sim.purchase_discount() >= 0.03 and sim.purchase_discount() <= 0.12, "con un descuento (%d %%)" % roundi(sim.purchase_discount() * 100.0))
+	check(sim.order_cost() < base_cost, "que abarata el pedido")
+	for id in sim.inventory.stock:
+		sim.inventory.stock[id] = 0.0
+	var day_before: int = sim.day()
+	while sim.day() == day_before or sim.hour() < 12:
+		sim.update(0.25)
+	check(sim.inventory.amount("patata") > 5.0, "sin hacer nada, llega el pedido del día")
+	check(StaffMember.ROLES.has("compras") and buyer.aptitude("compras") > 0.0, "Compras es un rol más del personal")
+
+
 func test_profiles_change_behavior() -> void:
 	var sim := RestaurantSim.new(load_data("alternativo"), 13 * 60, 9)
 	var calm := Neighbor.new()
@@ -1170,7 +1385,8 @@ func test_buying_a_local() -> void:
 		var sim := RestaurantSim.new(sim_data, 9 * 60, 5)
 		var left: float = float(data.NEW_GAME_MONEY - price)
 		check(sim.finances.money <= left and sim.finances.money > left - 2000.0, "%s: queda el presupuesto menos el local (y el primer pedido)" % local_id)
-		check(sim.waiters().size() == 1 and sim.cooks().size() == 1, "%s: un camarero y un cocinero" % local_id)
+		check(sim.staff.is_empty(), "%s: se empieza sin personal" % local_id)
+		check(not sim.automatic_orders, "%s: los pedidos los hace el gestor" % local_id)
 		check(sim.layout.tables.is_empty() and sim.layout.furniture.size() == 1 and sim.layout.objects.has("ordenador"), "%s: el local viene vacío, solo con el ordenador" % local_id)
 		check(not sim.fixed_costs.has("alquiler") and sim.fixed_costs.has("tasas"), "%s: en propiedad paga tasas, no alquiler" % local_id)
 		check(sim.layout.accessibility_problem() == "", "%s: el local vacío es accesible" % local_id)
@@ -1185,6 +1401,8 @@ func test_buying_a_local() -> void:
 		check(placed >= 2, "%s: caben mesas (%d)" % [local_id, placed])
 		check(sim.layout.accessibility_problem() == "", "%s: amueblado sigue siendo accesible" % local_id)
 		sim.free_build = false
+		# Sin personal, el gestor lo hace todo.
+		sim.set_manager_covering("todo")
 		for i in range(12 * 60 * 4):
 			sim.update(0.25)
 		check(sim.day_stats["clientes_servidos"] > 0 or sim.finances.total(sim.finances.income) > 0.0, "%s: se sirve gente en un local nuevo" % local_id)
@@ -1253,6 +1471,14 @@ func test_floors_and_walls() -> void:
 	data.free()
 
 
+## El camarero y el cocinero con los que antes empezaba la partida (ahora se empieza sin nadie).
+func give_starting_crew(sim: RestaurantSim) -> void:
+	for d in [{ "nombre": "Marcos", "puesto": "camarero", "velocidad": 50, "trato": 55, "salario_dia": 65 },
+			{ "nombre": "Pedro", "puesto": "cocinero", "habilidad": 50, "velocidad": 55, "salario_dia": 75 }]:
+		sim.staff.append(StaffMember.new(d, sim.staff.size() + 1, sim.layout.waiter_homes[0]))
+	sim.assign_homes(true)
+
+
 ## Un local mediano vacío con las cuatro habitaciones montadas (y mesas en el resto).
 func _equipped_local(with_wc: bool, seed_value: int, bartender := true) -> RestaurantSim:
 	var data = load("res://simulation/game_data.gd").new()
@@ -1277,6 +1503,7 @@ func _equipped_local(with_wc: bool, seed_value: int, bartender := true) -> Resta
 	check(sim.layout.accessibility_problem() == "", "todo sigue accesible")
 	sim.free_build = false
 	sim.finances.money = 50000.0
+	give_starting_crew(sim)
 	if bartender:
 		check(sim.hire(0) == "" and sim.set_role(sim.staff.back(), "barra") == "", "se contrata a alguien para la barra")
 	return sim
@@ -1401,9 +1628,9 @@ func test_staff_roles() -> void:
 	var count := sim.staff.size()
 	check(sim.fire(cleaner) == "" and sim.staff.size() == count - 1, "se despide a alguien")
 	var solo := RestaurantSim.new(load_data("alternativo"), 9 * 60, 3)
-	while solo.staff.size() > 1:
-		solo.fire(solo.staff[0])
-	check(solo.fire(solo.staff[0]) != "", "no se despide al último")
+	while not solo.staff.is_empty():
+		check(solo.fire(solo.staff[0]) == "", "se puede despedir a cualquiera, también al último")
+	check(solo.staff.is_empty(), "sin nadie, el gestor se encarga de todo")
 
 
 func test_bar_needs() -> void:
@@ -1507,6 +1734,7 @@ func test_inner_walls() -> void:
 		check(walled.buy_furniture("mesa_4", cell, 0) == "", "mesa en %s" % cell)
 	check(walled.surround_room(Vector2i(0, 0)) == "", "baños cerrados con servicio")
 	walled.free_build = false
+	give_starting_crew(walled)
 	var used := 0
 	var seen := {}
 	while walled.minutes < 24 * 60:

@@ -28,8 +28,14 @@ const WAITER_ACTION_TIME := { "pedido": 1.5, "servir": 0.5, "cobrar": 1.5, "reco
 const CANDIDATE_NAMES := ["Carmen", "Javier", "Rocío", "Álvaro", "Nuria", "Hugo", "Elena", "Iván", "Marta", "Raúl", "Irene", "Sergio", "Paula", "Diego", "Laura", "Adrián"]
 const CANDIDATES_PER_DAY := 3
 ## Tareas de sala que se reparten entre el personal y su prioridad (menos = antes).
-const WAITER_PRIORITY := { "servir": 0, "cobrar": 1, "acomodar": 2, "pedido": 3,
+const WAITER_PRIORITY := { "servir": 0, "cobrar": 1, "acomodar": 2, "cocinar": 2.5, "pedido": 3,
 	"recoger_mesa": 4, "fregar": 5, "barra": 2, "limpiar_barra": 6, "limpiar_bano": 5.5 }
+## Minutos (a velocidad normal) que dedica el gestor a poner al fuego los platos pendientes.
+const COOK_START_TIME := 1.5
+## Los pedidos a proveedores llegan a esta hora; una hora antes se avisa si falta hacerlo.
+const ORDER_REMINDER_HOUR := RESTOCK_HOUR - 1
+## Lo máximo que se puede ahorrar de tiempo de cocina con equipo.
+const MAX_KITCHEN_SPEED := 0.25
 const CLEANING_TASKS := ["recoger_mesa", "fregar", "limpiar_barra", "limpiar_bano"]
 ## Manchas en el suelo como mucho (y cuánto restan a la limpieza cada una).
 const MAX_STAINS := 12
@@ -89,6 +95,14 @@ var demand: Demand
 var reputation := 0.5
 var opening_hour: int
 var last_entry_hour: int
+## Planificador semanal: qué días y a qué horas se abre. opening_hour, last_entry_hour y
+## open_today son los de hoy.
+var schedule: Schedule
+var open_today := true
+## Pedidos a proveedores: con pedido automático (o alguien de Compras) llegan solos cada día;
+## si no, el gestor tiene que hacerlos desde el ordenador antes de la hora de entrega.
+var automatic_orders := true
+var order_placed := false
 var fixed_costs: Dictionary
 ## Local comprado al empezar ({id, nombre, precio, tasas_dia}); vacío si no se compró.
 var property_local: Dictionary = {}
@@ -173,13 +187,15 @@ func _init(data: Dictionary, start_minutes: float, random_seed: int = -1) -> voi
 		legal_last_entry = int(rules.get("ultima_entrada_max", 24))
 		# Se empieza respetando la licencia; alargar el horario es decisión del gestor.
 		last_entry_hour = mini(last_entry_hour, legal_last_entry)
+	schedule = Schedule.new(opening_hour, last_entry_hour)
+	automatic_orders = not data.get("pedidos_manuales", false)
 	if data.has("local_comprado"):
 		# Un local en propiedad no paga alquiler, sino tasas e impuestos.
 		property_local = data["local_comprado"]
 		fixed_costs.erase("alquiler")
 		fixed_costs["tasas"] = float(property_local["tasas_dia"])
 		visibility = float(property_local.get("visibilidad", 1.0))
-	stock_targets = start["stock_objetivo"]
+	stock_targets = start["stock_objetivo"].duplicate()
 	for item in start["carta"]:
 		menu[item["receta"]] = float(item["precio"])
 	for d in start["personal"]:
@@ -189,6 +205,7 @@ func _init(data: Dictionary, start_minutes: float, random_seed: int = -1) -> voi
 	manager = Manager.new(layout.manager_home)
 	minutes = start_minutes
 	_reset_day_stats()
+	_apply_today_schedule()
 	_plan_inspection()
 	_restock()
 
@@ -196,12 +213,15 @@ func _init(data: Dictionary, start_minutes: float, random_seed: int = -1) -> voi
 func update(dt: float) -> void:
 	var previous := minutes
 	minutes += dt
+	if _crossed(previous, minutes, ORDER_REMINDER_HOUR * 60) and not ordering_automatic() and not order_placed and _stock_is_low():
+		announcement.emit("Falta hacer el pedido a los proveedores: llegan a las %02d:00" % RESTOCK_HOUR, manager.mover.last_cell)
 	if _crossed(previous, minutes, RESTOCK_HOUR * 60):
-		_restock()
+		_deliver_order()
 	_spawn_customers(dt)
 	_update_groups(dt)
 	_update_waiters(dt)
 	_update_cooks(dt)
+	_update_manager_dishes(dt)
 	_update_staff_mood(dt)
 	_update_manager(dt)
 	_update_rules(previous, dt)
@@ -219,7 +239,29 @@ func hour() -> int:
 
 
 func is_open_for_new_customers() -> bool:
-	return hour() >= opening_hour and hour() < last_entry_hour
+	return open_today and hour() >= opening_hour and hour() < last_entry_hour
+
+
+## Pone en marcha el horario de hoy según el planificador.
+func _apply_today_schedule() -> void:
+	var d := schedule.day(Calendar.weekday(day()))
+	open_today = d["abierto"]
+	opening_hour = int(d["desde"])
+	last_entry_hour = int(d["hasta"])
+
+
+## Cambia el horario de un día de la semana (0 = lunes) y lo aplica si es hoy.
+func set_schedule_day(weekday: int, open: bool, from_hour: int, last_entry: int) -> void:
+	schedule.set_day(weekday, open, from_hour, last_entry)
+	_apply_today_schedule()
+
+
+## Lo que se espera ese día (grupos en reputación media), con el horario del planificador.
+func expected_day_flow(day_index: int) -> float:
+	var d := schedule.day(Calendar.weekday(day_index))
+	if not d["abierto"]:
+		return 0.0
+	return demand.day_total(day_index, int(d["desde"]), int(d["hasta"]))
 
 
 func waiters() -> Array[StaffMember]:
@@ -578,9 +620,10 @@ func _update_manager(dt: float) -> void:
 	if manager.state == Manager.State.TRABAJANDO or (manager.state == Manager.State.LIBRE and manager.covering != ""):
 		_walk(manager.mover, "m", dt)
 		if manager.task.is_empty() and manager.covering != "":
-			var allowed: Array = CLEANING_TASKS if manager.covering == "limpieza" else ["servir", "cobrar", "acomodar", "pedido"]
-			manager.state = Manager.State.TRABAJANDO if _assign_waiter_task(manager, allowed) else Manager.State.LIBRE
+			manager.state = Manager.State.TRABAJANDO if _assign_waiter_task(manager, _manager_tasks()) else Manager.State.LIBRE
 		elif not manager.task.is_empty():
+			if manager.covering == "todo":
+				_preempt_cleaning(manager)
 			_progress_waiter_task(manager, dt)
 		if manager.task.is_empty() and manager.state == Manager.State.TRABAJANDO and manager.covering == "":
 			manager.state = Manager.State.LIBRE
@@ -609,6 +652,18 @@ func _update_manager(dt: float) -> void:
 		if who is StaffMember:
 			who.talking = true
 		manager_started_talking.emit(event["hablar"])
+
+
+## Qué tareas hace el gestor según lo que se haya puesto a hacer.
+func _manager_tasks() -> Array:
+	match manager.covering:
+		"limpieza":
+			return CLEANING_TASKS
+		"cocina":
+			return ["cocinar"]
+		"todo":
+			return ["servir", "cobrar", "acomodar", "pedido", "cocinar", "barra"] + CLEANING_TASKS
+	return ["servir", "cobrar", "acomodar", "pedido"]
 
 
 func _end_talk() -> void:
@@ -924,8 +979,6 @@ func hire(index: int) -> String:
 func fire(s: StaffMember) -> String:
 	if not staff.has(s):
 		return "Ya no trabaja aquí"
-	if staff.size() <= 1:
-		return "Necesitas al menos un empleado"
 	if not s.task.is_empty():
 		_end_waiter_task(s)
 	for t in s.tickets:
@@ -1373,7 +1426,8 @@ func _update_wc(g: CustomerGroup, dt: float) -> void:
 ## Cambia la hora de última entrada (21-24). Pasarse de la licencia del barrio se puede,
 ## pero los inspectores lo multan.
 func set_last_entry(h: int) -> void:
-	last_entry_hour = clampi(h, opening_hour + 1, 24)
+	schedule.set_all_last_entry(h)
+	_apply_today_schedule()
 
 
 ## Hora a partir de la cual el ruido de los clientes molesta a los vecinos.
@@ -1428,7 +1482,7 @@ func _noise_complaint() -> void:
 ## Cada día puede pasar un inspector durante el servicio (más a menudo en unos barrios).
 func _plan_inspection() -> void:
 	_inspection_minute = -1.0
-	if rules.is_empty() or rng.randf() >= float(rules.get("inspecciones", 0.0)):
+	if not open_today or rules.is_empty() or rng.randf() >= float(rules.get("inspecciones", 0.0)):
 		return
 	var start := day() * MINUTES_PER_DAY + (opening_hour + 1) * 60
 	var end := day() * MINUTES_PER_DAY + mini(last_entry_hour, 22) * 60
@@ -1442,7 +1496,7 @@ func inspection_problems() -> Array[String]:
 		problems.append("Local sucio")
 	if usable_bathrooms().is_empty():
 		problems.append("Sin aseos para los clientes")
-	if last_entry_hour > legal_last_entry:
+	if open_today and last_entry_hour > legal_last_entry:
 		problems.append("Horario por encima de la licencia")
 	return problems
 
@@ -1876,6 +1930,9 @@ func _find_task(allowed: Array = []) -> Dictionary:
 			kind = "barra"
 		if kind != "":
 			best = _better_task(best, { "tipo": kind, "grupo": g, "edad": g.state_time }, allowed)
+	if allowed.has("cocinar") and not kitchen_queue.is_empty() \
+			and manager.tickets.size() < manager.cooking_capacity() + layout.kitchen_capacity:
+		best = _better_task(best, { "tipo": "cocinar", "edad": 0.0 }, allowed)
 	if bar_dirty >= BAR_CLEAN_AT and bar_cleaner == null and not layout.bar_posts().is_empty():
 		var urgent_bar := bar_dirty >= BAR_MAX_DIRT
 		best = _better_task(best, { "tipo": "limpiar_barra", "edad": float(bar_dirty), "prioridad": 1.5 if urgent_bar else 6.0 }, allowed)
@@ -1948,6 +2005,9 @@ func start_task(w, task: Dictionary) -> void:
 			g.table.group = g
 			task["fase"] = "ir_recepcion"
 			w.mover.go_to(layout, layout.reception_cell)
+		"cocinar":
+			task["fase"] = "ir_cocina"
+			w.mover.go_to(layout, manager_cook_cell())
 		"recoger_mesa":
 			task["mesa"].cleaner = w
 			task["fase"] = "ir_mesa"
@@ -1984,7 +2044,14 @@ func _progress_waiter_task(w, dt: float) -> void:
 	if w.task["tipo"] == "limpiar_barra" and layout.bar_posts().is_empty():
 		_end_waiter_task(w)
 		return
+	if w.task["tipo"] == "cocinar" and kitchen_queue.is_empty():
+		_end_waiter_task(w)
+		return
 	match w.task["fase"]:
+		"ir_cocina":
+			if w.mover.arrived():
+				w.task["fase"] = "atender"
+				w.task["tiempo"] = COOK_START_TIME / w.speed_factor()
 		"ir_pase":
 			if w.mover.arrived():
 				w.task["fase"] = "recoger"
@@ -2051,6 +2118,8 @@ func _finish_task(w) -> void:
 			w.task["mesa"].dirty = false
 		"fregar":
 			stains.erase(w.task["celda"])
+		"cocinar":
+			_manager_start_dishes()
 		"barra":
 			g.service_scores.append(w.effective_trato())
 			_serve_bar(g)
@@ -2109,7 +2178,7 @@ func _choose_dish(who: Neighbor = null) -> String:
 	var weights: Array[float] = []
 	var total := 0.0
 	for recipe_id in menu:
-		if not inventory.can_make(recipes[recipe_id]):
+		if not can_cook(recipe_id) or not inventory.can_make(recipes[recipe_id]):
 			continue
 		var value: float = float(recipes[recipe_id]["precio_sugerido"]) * price_level / menu[recipe_id]
 		var sensitivity := 2.0
@@ -2243,10 +2312,9 @@ func _update_cooks(dt: float) -> void:
 		_walk(c.mover, "s%d" % c.id, dt)
 		if c.mover.arrived() and c.mover.last_cell != c.home and cell_free_for(c.home, "s%d" % c.id):
 			c.mover.go_to(layout, c.home)
-		while c.tickets.size() < c.cooking_capacity() and not kitchen_queue.is_empty():
+		while c.tickets.size() < c.cooking_capacity() + layout.kitchen_capacity and not kitchen_queue.is_empty():
 			var ticket: Dictionary = kitchen_queue.pop_front()
-			var recipe: Dictionary = recipes[ticket["receta"]]
-			ticket["tiempo"] = float(recipe["tiempo_prep_min"]) * lerpf(1.4, 0.7, c.velocidad / 100.0)
+			ticket["tiempo"] = _cooking_time(recipes[ticket["receta"]], c.velocidad)
 			c.tickets.append(ticket)
 		for ticket in c.tickets:
 			ticket["tiempo"] -= dt
@@ -2255,7 +2323,56 @@ func _update_cooks(dt: float) -> void:
 		c.tickets = c.tickets.filter(func(t: Dictionary): return t["tiempo"] > 0.0)
 
 
-func _finish_dish(cook: StaffMember, ticket: Dictionary) -> void:
+## Minutos que tarda en hacerse un plato: según lo rápido que sea quien cocina y el equipo.
+func _cooking_time(recipe: Dictionary, velocidad: float) -> float:
+	return float(recipe["tiempo_prep_min"]) * lerpf(1.4, 0.7, velocidad / 100.0) * (1.0 - minf(layout.kitchen_speed, MAX_KITCHEN_SPEED))
+
+
+## ¿Hay en la cocina el equipo que pide este plato?
+func can_cook(recipe_id: String) -> bool:
+	return layout.has_equipment(recipes[recipe_id].get("equipo", []))
+
+
+## Platos de la carta que no se pueden hacer por falta de equipo: [{receta, falta}].
+func dishes_without_equipment() -> Array[Dictionary]:
+	var list: Array[Dictionary] = []
+	for recipe_id in menu:
+		var missing := layout.missing_equipment(recipes[recipe_id].get("equipo", []))
+		if not missing.is_empty():
+			list.append({ "receta": recipe_id, "falta": missing })
+	return list
+
+
+## El gestor, cuando cocina, pone al fuego los platos pendientes (cabe un número según su
+## habilidad y el equipo) y mientras se hacen puede ir a otra cosa.
+func _manager_start_dishes() -> void:
+	var slots := manager.cooking_capacity() + layout.kitchen_capacity - manager.tickets.size()
+	while slots > 0 and not kitchen_queue.is_empty():
+		var ticket: Dictionary = kitchen_queue.pop_front()
+		ticket["tiempo"] = _cooking_time(recipes[ticket["receta"]], manager.velocidad)
+		manager.tickets.append(ticket)
+		slots -= 1
+
+
+func _update_manager_dishes(dt: float) -> void:
+	if manager.tickets.is_empty():
+		return
+	for ticket in manager.tickets:
+		ticket["tiempo"] -= dt
+	for ticket in manager.tickets.filter(func(t: Dictionary): return t["tiempo"] <= 0.0):
+		_finish_dish(manager, ticket)
+	manager.tickets = manager.tickets.filter(func(t: Dictionary): return t["tiempo"] > 0.0)
+
+
+## Fogón donde cocina el gestor: uno que no sea el puesto de un cocinero, si hay.
+func manager_cook_cell() -> Vector2i:
+	for c in layout.cook_stations:
+		if not cooks().any(func(s: StaffMember): return s.home == c):
+			return c
+	return layout.cook_stations[0]
+
+
+func _finish_dish(cook, ticket: Dictionary) -> void:
 	var g: CustomerGroup = ticket["grupo"]
 	var recipe_id: String = ticket["receta"]
 	if g.state != CustomerGroup.State.ESPERANDO_COMIDA:
@@ -2270,9 +2387,71 @@ func _finish_dish(cook: StaffMember, ticket: Dictionary) -> void:
 # --- Día --------------------------------------------------------------------
 
 func _restock() -> void:
-	var cost := inventory.restock_to(stock_targets, ingredients)
+	var cost := inventory.restock_to(stock_targets, ingredients) * (1.0 - purchase_discount())
 	if cost > 0.0:
 		finances.spend("materia_prima", cost)
+
+
+# --- Proveedores -------------------------------------------------------------------
+
+## ¿Los pedidos se hacen solos? Sí en el modo clásico o si hay alguien en Compras.
+func ordering_automatic() -> bool:
+	return automatic_orders or _has_role("compras")
+
+
+## Lo que se ahorra al comprar (0-1): solo si hay alguien en Compras, según lo bueno que sea.
+func purchase_discount() -> float:
+	var best := 0.0
+	for s in staff:
+		if s.rol == "compras":
+			best = maxf(best, s.aptitude("compras"))
+	return 0.0 if best <= 0.0 else 0.03 + best / 100.0 * 0.09
+
+
+## Lo que costaría el pedido de hoy: completar las existencias hasta lo que se quiere tener.
+func order_cost() -> float:
+	return inventory.order_cost(stock_targets, ingredients) * (1.0 - purchase_discount())
+
+
+## Cuándo llega el próximo pedido: hoy si aún no han dado las 11:00, y si no, mañana.
+func next_delivery_text() -> String:
+	var today := hour() < RESTOCK_HOUR
+	return "%s a las %02d:00" % ["hoy" if today else "mañana", RESTOCK_HOUR]
+
+
+## Hace el pedido a los proveedores para la próxima entrega.
+func place_order() -> String:
+	if ordering_automatic():
+		return "Tu gente de Compras ya hace el pedido cada día"
+	if order_placed:
+		return "Ya has hecho el pedido: llega %s" % next_delivery_text()
+	order_placed = true
+	return ""
+
+
+func cancel_order() -> void:
+	order_placed = false
+
+
+## Cantidad que se quiere tener de un ingrediente tras cada pedido.
+func set_stock_target(ingredient_id: String, amount: float) -> void:
+	if stock_targets.has(ingredient_id):
+		stock_targets[ingredient_id] = maxf(0.0, amount)
+
+
+func _deliver_order() -> void:
+	if ordering_automatic() or order_placed:
+		_restock()
+	order_placed = false
+
+
+## ¿Falta mucho de algún ingrediente? (para el aviso de que hay que pedir)
+func _stock_is_low() -> bool:
+	for ingredient_id in stock_targets:
+		var target := float(stock_targets[ingredient_id])
+		if target > 0.0 and inventory.amount(ingredient_id) < 0.4 * target:
+			return true
+	return false
 
 
 func _close_day() -> void:
@@ -2296,6 +2475,7 @@ func _close_day() -> void:
 	finances.spend("personal", wages)
 	for k in fixed_costs:
 		finances.spend(k, float(fixed_costs[k]))
+	_apply_today_schedule()
 	_plan_inspection()
 	var report := finances.close_day()
 	var served: int = day_stats["grupos_servidos"]

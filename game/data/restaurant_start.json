@@ -9,7 +9,7 @@
 		"limpieza": 70,
 		"zonas": [
 			{ "nombre": "Comedor", "rect": [0, 0, 8, 10], "color": "e9c79a", "construible": true },
-			{ "nombre": "Cocina", "rect": [8, 0, 4, 6], "color": "b9d4d8" },
+			{ "nombre": "Cocina", "rect": [8, 0, 4, 6], "color": "b9d4d8", "equipable": true },
 			{ "nombre": "Almacén", "rect": [8, 6, 4, 2], "color": "c9c0b4", "bloqueada": true },
 			{ "nombre": "Despacho", "rect": [8, 8, 4, 2], "color": "d9bf9b", "construible": true }
 		],
@@ -26,7 +26,10 @@
 			{ "tipo": "ordenador", "celda": [10, 9] },
 			{ "tipo": "ficus", "celda": [0, 0] },
 			{ "tipo": "lampara_pie", "celda": [9, 8] },
-			{ "tipo": "planta_pequena", "celda": [10, 8] }
+			{ "tipo": "planta_pequena", "celda": [10, 8] },
+			{ "tipo": "horno", "celda": [11, 0] },
+			{ "tipo": "plancha", "celda": [11, 1] },
+			{ "tipo": "nevera", "celda": [10, 0] }
 		],
 		"barra_cocina": [[8, 0], [8, 1], [8, 2], [8, 3], [8, 4]],
 		"puerta_cocina": [8, 5],

@@ -8,10 +8,11 @@ signal closed
 ## Módulos: id -> [título, descripción mientras no esté hecho]
 const MODULES := {
 	"resumen": ["Resumen", ""],
-	"barrio": ["Barrio y horario", ""],
+	"planificador": ["Planificador", ""],
+	"barrio": ["Barrio y normativa", ""],
 	"carta": ["Carta y precios", "Activar y quitar platos, cambiar precios y ver el coste y el margen de cada plato."],
 	"personal": ["Personal", "Ver a tus empleados, contratar entre candidatos, despedir y ajustar sueldos."],
-	"pedidos": ["Pedidos y almacén", "Ver el stock y hacer pedidos a los proveedores."],
+	"pedidos": ["Pedidos y cocina", ""],
 	"finanzas": ["Finanzas", "Cuentas de resultados, préstamos e historial del restaurante."],
 }
 
@@ -111,6 +112,10 @@ func _show(id: String) -> void:
 		_staff_module()
 	elif id == "barrio":
 		_district_module()
+	elif id == "planificador":
+		_planner_module()
+	elif id == "pedidos":
+		_orders_module()
 	else:
 		_line(MODULES[id][1], 28, Color("cfd8dc"))
 		_line("Próximamente.", 28, Color("ffd54f"))
@@ -142,26 +147,10 @@ func _district_module() -> void:
 		return
 	var rules := sim.rules
 	_line("Horario", 30, Color("b0bec5"))
-	_line("Abres a las %02d:00. Última entrada:" % sim.opening_hour, 24, Color("cfd8dc"))
-	var hours := HBoxContainer.new()
-	hours.add_theme_constant_override("separation", 12)
-	for h in RestaurantSim.CLOSING_OPTIONS:
-		var b := Button.new()
-		b.text = "%02d:00" % (h % 24)
-		b.toggle_mode = true
-		b.button_pressed = h == sim.last_entry_hour
-		b.custom_minimum_size = Vector2(150, 64)
-		b.add_theme_font_size_override("font_size", 26)
-		if h > sim.legal_last_entry:
-			b.add_theme_color_override("font_color", Color("ffb74d"))
-		b.pressed.connect(func():
-			sim.set_last_entry(h)
-			_show("barrio"))
-		hours.add_child(b)
-	_content.add_child(hours)
+	_line("Hoy: %s. Los días y las horas se cambian en el Planificador." % sim.schedule.describe(Calendar.weekday(sim.day())).to_lower(), 24, Color("cfd8dc"))
 	_line("Licencia: %s" % rules.get("texto", ""), 24, Color("cfd8dc"))
-	if sim.last_entry_hour > sim.legal_last_entry:
-		_line("Abres más tarde de lo que permite la licencia: si pasa un inspector, te multará.", 24, Color("ffb74d"))
+	if sim.open_today and sim.last_entry_hour > sim.legal_last_entry:
+		_line("Hoy abres más tarde de lo que permite la licencia: si pasa un inspector, te multará.", 24, Color("ffb74d"))
 	var quiet := sim.silence_hour()
 	_line("Silencio desde las %02d:00: el ruido de los clientes a partir de esa hora puede acabar en quejas. Multas de %d €." % [quiet % 24, int(rules.get("multa", 0))], 24, Color("cfd8dc"))
 	if sim.noise_strikes > 0:
@@ -195,12 +184,12 @@ func _district_module() -> void:
 		row.add_child(name_label)
 		var bar := ProgressBar.new()
 		bar.max_value = 1.6
-		bar.value = sim.demand.day_total(d) / maxf(normal, 0.001)
+		bar.value = sim.expected_day_flow(d) / maxf(normal, 0.001)
 		bar.show_percentage = false
 		bar.custom_minimum_size = Vector2(360, 26)
 		bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		row.add_child(bar)
-		row.add_child(_label(_demand_word(bar.value), 24, Color("cfd8dc")))
+		row.add_child(_label("Cerrado" if not sim.schedule.is_open(Calendar.weekday(d)) else _demand_word(bar.value), 24, Color("cfd8dc")))
 		_content.add_child(row)
 
 
@@ -220,6 +209,173 @@ static func _demand_word(ratio: float) -> String:
 	if ratio < 1.15:
 		return "Normal"
 	return "Fuerte" if ratio < 1.4 else "Muy fuerte"
+
+
+## Planificador: qué días abres y de qué hora a qué hora.
+func _planner_module() -> void:
+	var sim := Game.sim
+	_line("Elige qué días abres y de qué hora a qué hora entra gente. Un día cerrado no trae clientes, pero sigues pagando alquiler o tasas, suministros y sueldos.", 24, Color("cfd8dc"))
+	if sim.staff.is_empty():
+		_line("Ahora lo haces todo tú (cocinar, atender, limpiar y pedir): cuantas más horas abras, más te cansarás.", 24, Color("ffd54f"))
+	var normal := 0.0
+	for h in sim.demand.groups_per_hour:
+		normal += sim.demand.groups_per_hour[h]
+	var today := Calendar.weekday(sim.day())
+	for wd in 7:
+		_content.add_child(_planner_row(wd, wd == today, normal))
+	var copy := Button.new()
+	copy.text = "Copiar el horario del lunes a toda la semana"
+	copy.custom_minimum_size = Vector2(0, 64)
+	copy.add_theme_font_size_override("font_size", 24)
+	copy.pressed.connect(func():
+		sim.schedule.copy_to_all(0)
+		sim.set_schedule_day(today, sim.schedule.is_open(today), int(sim.schedule.day(today)["desde"]), int(sim.schedule.day(today)["hasta"]))
+		_show("planificador"))
+	_content.add_child(copy)
+	_line("Esta semana: %d días y %d horas abiertas." % [sim.schedule.open_days(), sim.schedule.weekly_hours()], 26, Color.WHITE)
+	var over := 0
+	for wd in 7:
+		var d := sim.schedule.day(wd)
+		if d["abierto"] and int(d["hasta"]) > sim.legal_last_entry:
+			over += 1
+	if over > 0:
+		_line("%d día(s) pasan de la licencia del barrio (hasta las %02d:00). Si viene un inspector, multa; y después de la hora de silencio los vecinos se quejan." % [over, sim.legal_last_entry % 24], 22, Color("ffb74d"))
+
+
+func _planner_row(wd: int, is_today: bool, normal: float) -> Control:
+	var sim := Game.sim
+	var d := sim.schedule.day(wd)
+	var row := _panel_row()
+	var name := CheckButton.new()
+	name.text = Calendar.WEEKDAYS[wd].capitalize() + (" · hoy" if is_today else "")
+	name.button_pressed = d["abierto"]
+	name.custom_minimum_size = Vector2(250, 60)
+	name.add_theme_font_size_override("font_size", 24)
+	name.toggled.connect(func(_on: bool):
+		sim.schedule.toggle(wd)
+		sim.set_schedule_day(wd, sim.schedule.is_open(wd), int(sim.schedule.day(wd)["desde"]), int(sim.schedule.day(wd)["hasta"]))
+		_show("planificador"))
+	row.add_child(name)
+	row.add_child(_hour_stepper("Abre", int(d["desde"]), wd, "open", d["abierto"]))
+	row.add_child(_hour_stepper("Hasta", int(d["hasta"]), wd, "close", d["abierto"]))
+	var index := sim.day() + posmod(wd - Calendar.weekday(sim.day()), 7)
+	var bar := ProgressBar.new()
+	bar.max_value = 1.6
+	bar.value = sim.expected_day_flow(index) / maxf(normal, 0.001)
+	bar.show_percentage = false
+	bar.custom_minimum_size = Vector2(110, 26)
+	bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(bar)
+	var word := "Cerrado" if not d["abierto"] else _demand_word(bar.value)
+	var over: bool = d["abierto"] and int(d["hasta"]) > sim.legal_last_entry
+	var verdict := _fixed_label(word + (" ⚠" if over else ""), 22, Color("ffb74d") if over else Color("cfd8dc"), 120)
+	verdict.tooltip_text = "Pasa de la hora que permite la licencia del barrio" if over else ""
+	row.add_child(verdict)
+	return row.get_meta("panel")
+
+
+## Hora con botones − y +. kind: "open" (abre) o "close" (última entrada).
+func _hour_stepper(caption: String, value: int, wd: int, kind: String, enabled: bool) -> Control:
+	var sim := Game.sim
+	var box := HBoxContainer.new()
+	box.add_theme_constant_override("separation", 4)
+	box.add_child(_fixed_label(caption, 20, Color("90a4ae"), 56))
+	for delta in [-1, 1]:
+		var b := Button.new()
+		b.text = "−" if delta < 0 else "+"
+		b.custom_minimum_size = Vector2(48, 52)
+		b.add_theme_font_size_override("font_size", 26)
+		b.disabled = not enabled
+		b.pressed.connect(func():
+			if kind == "open":
+				sim.schedule.shift_open(wd, delta)
+			else:
+				sim.schedule.shift_close(wd, delta)
+			var d := sim.schedule.day(wd)
+			sim.set_schedule_day(wd, d["abierto"], int(d["desde"]), int(d["hasta"]))
+			_show("planificador"))
+		box.add_child(b)
+		if delta < 0:
+			var l := _fixed_label("%02d:00" % (value % 24 if value < 24 else 24), 24, Color.WHITE if enabled else Color("607d8b"), 76)
+			l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			box.add_child(l)
+	return box
+
+
+## Pedidos a proveedores y equipo de cocina.
+func _orders_module() -> void:
+	var sim := Game.sim
+	_line("Proveedores", 30, Color("b0bec5"))
+	if sim.ordering_automatic():
+		var text := "Los pedidos llegan solos cada día a las %02d:00." % RestaurantSim.RESTOCK_HOUR
+		if sim.purchase_discount() > 0.0:
+			text += " Tu gente de Compras consigue un %d %% de descuento." % roundi(sim.purchase_discount() * 100.0)
+		_line(text, 24, Color("81c784"))
+	else:
+		_line("Los pedidos los haces tú. Llegan a las %02d:00; si no pides, mañana no habrá existencias. Con alguien en Compras (en Personal) se piden solos y más baratos." % RestaurantSim.RESTOCK_HOUR, 24, Color("cfd8dc"))
+		var order := Button.new()
+		order.custom_minimum_size = Vector2(0, 72)
+		order.add_theme_font_size_override("font_size", 28)
+		if sim.order_placed:
+			order.text = "Pedido hecho: llega %s (%.0f €). Anular" % [sim.next_delivery_text(), sim.order_cost()]
+			order.pressed.connect(func():
+				sim.cancel_order()
+				_show("pedidos"))
+		else:
+			order.text = "Hacer el pedido (unos %.0f €, llega %s)" % [sim.order_cost(), sim.next_delivery_text()]
+			order.pressed.connect(func():
+				sim.place_order()
+				_show("pedidos"))
+		_content.add_child(order)
+	_line("Existencias · cuánto quieres tener tras cada pedido", 24, Color("90a4ae"))
+	for id in sim.stock_targets:
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 10)
+		var ing: Dictionary = sim.ingredients[id]
+		var target := float(sim.stock_targets[id])
+		row.add_child(_fixed_label(ing["nombre"], 24, Color.WHITE, 300))
+		var have := sim.inventory.amount(id)
+		var low := target > 0.0 and have < 0.4 * target
+		row.add_child(_fixed_label("%s / %s %s" % [_amount(have), _amount(target), ing["unidad"]], 24, Color("ffb74d") if low else Color("cfd8dc"), 200))
+		var step := 10.0 if target >= 40.0 else (1.0 if target >= 4.0 else 0.5)
+		for delta in [-1, 1]:
+			var b := Button.new()
+			b.text = "−" if delta < 0 else "+"
+			b.custom_minimum_size = Vector2(52, 48)
+			b.add_theme_font_size_override("font_size", 26)
+			b.pressed.connect(func():
+				sim.set_stock_target(id, target + delta * step)
+				_show("pedidos"))
+			row.add_child(b)
+		row.add_child(_fixed_label("%.2f €/%s" % [float(ing["precio_base"]), ing["unidad"]], 20, Color("90a4ae"), 140))
+		_content.add_child(row)
+	_line("Cocina", 30, Color("b0bec5"))
+	var tags: PackedStringArray = []
+	for tag in sim.layout.kitchen_tags:
+		tags.append("%s ×%d" % [tag, sim.layout.kitchen_tags[tag]])
+	_line("Equipo: %s. Más platos a la vez: +%d · Tiempo ahorrado: %d %% · Limpieza: +%d" % [
+			", ".join(tags), sim.layout.kitchen_capacity, roundi(minf(sim.layout.kitchen_speed, RestaurantSim.MAX_KITCHEN_SPEED) * 100.0), roundi(sim.layout.kitchen_cleanliness)], 24, Color("cfd8dc"))
+	var blocked := sim.dishes_without_equipment()
+	if blocked.is_empty():
+		_line("Con tu equipo se pueden hacer todos los platos de la carta.", 24, Color("81c784"))
+	for entry in blocked:
+		_line("No se puede hacer «%s»: falta %s. Compra el equipo en el modo Construir → Cocina." % [sim.recipes[entry["receta"]]["nombre"], ", ".join(entry["falta"])], 22, Color("ffb74d"))
+
+
+## Texto de una sola línea con ancho fijo (para filas de varias columnas).
+func _fixed_label(text: String, font_size: int, color: Color, width: float) -> Label:
+	var label := Label.new()
+	label.text = text
+	label.autowrap_mode = TextServer.AUTOWRAP_OFF
+	label.custom_minimum_size = Vector2(width, 0)
+	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	label.add_theme_font_size_override("font_size", font_size)
+	label.add_theme_color_override("font_color", color)
+	return label
+
+
+static func _amount(value: float) -> String:
+	return str(int(value)) if is_equal_approx(value, roundf(value)) else "%.1f" % value
 
 
 func _panel_row() -> HBoxContainer:
@@ -351,7 +507,10 @@ func _summary() -> void:
 		var n := sim.staff.filter(func(s: StaffMember): return s.rol == rol).size()
 		if n > 0:
 			by_role.append("%d %s" % [n, StaffMember.ROLES[rol][0].to_lower()])
-	_line("Personal: %s" % ", ".join(by_role), 28)
+	if by_role.is_empty():
+		_line("Personal: nadie. Cocinas, atiendes y pides tú.", 28, Color("ffd54f"))
+	else:
+		_line("Personal: %s" % ", ".join(by_role), 28)
 	_line("Platos en carta: %d" % sim.menu.size(), 28)
 
 

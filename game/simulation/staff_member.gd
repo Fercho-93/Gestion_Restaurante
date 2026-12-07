@@ -11,6 +11,7 @@ const ROLES := {
 	"barra": ["Barra", "Sirve las copas de la barra y la mantiene limpia."],
 	"acomodador": ["Acompañar", "Recibe a los clientes y los lleva a su mesa."],
 	"limpieza": ["Limpieza", "Recoge las mesas, friega el suelo y limpia la barra."],
+	"compras": ["Compras", "Hace el pedido a los proveedores cada día y negocia mejores precios."],
 }
 ## Tareas de sala que hace cada rol (los demás roles no las hacen).
 const ROLE_TASKS := {
@@ -19,6 +20,7 @@ const ROLE_TASKS := {
 	"barra": ["barra", "limpiar_barra"],
 	"acomodador": ["acomodar"],
 	"limpieza": ["recoger_mesa", "fregar", "limpiar_barra", "limpiar_bano"],
+	"compras": [],
 }
 
 var id: int
@@ -83,6 +85,8 @@ func aptitude(for_rol: String) -> float:
 			return trato * 0.5 + velocidad * 0.3 + habilidad * 0.2
 		"acomodador":
 			return trato * 0.8 + velocidad * 0.2
+		"compras":
+			return habilidad * 0.5 + trato * 0.4 + velocidad * 0.1
 		_:
 			return velocidad * 0.8 + habilidad * 0.2
 

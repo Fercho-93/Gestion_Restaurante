@@ -25,7 +25,7 @@ static func build(comedor_w: int, alto: int) -> Dictionary:
 		"limpieza": 70,
 		"zonas": [
 			{ "nombre": "Comedor", "rect": [0, 0, comedor_w, h], "color": "e9c79a", "construible": true },
-			{ "nombre": "Cocina", "rect": [comedor_w, 0, BACK_WIDTH, kh], "color": "b9d4d8" },
+			{ "nombre": "Cocina", "rect": [comedor_w, 0, BACK_WIDTH, kh], "color": "b9d4d8", "equipable": true },
 			{ "nombre": "Almacén", "rect": [comedor_w, kh, BACK_WIDTH, 2], "color": "c9c0b4", "bloqueada": true },
 			{ "nombre": "Despacho", "rect": [comedor_w, h - 2, BACK_WIDTH, 2], "color": "d9bf9b", "construible": true },
 		],

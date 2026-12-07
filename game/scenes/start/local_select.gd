@@ -348,7 +348,7 @@ func _card(local_id: String, index: int) -> Control:
 	box.add_child(PlanView.new(plan, StartScreen.DEFAULT_COLOR))
 
 	var layout := RestaurantLayout.new(plan, GameData.muebles)
-	var tables := int(layout.buildable.size() / 5.0)
+	var tables := int(layout.dining_cells() / 5.0)
 	box.add_child(_label("%d × %d casillas · caben unas %d mesas" % [plan["tamano"][0], plan["tamano"][1], tables], 18, FAINT_INK))
 	if local.has("calle"):
 		box.add_child(_label("%s · %s" % [local["calle"], _visibility_word(float(local.get("visibilidad", 1.0)))], 18, INK, true))

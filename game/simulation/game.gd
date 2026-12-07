@@ -32,6 +32,9 @@ func choose_barrio(barrio_id: String) -> void:
 func start(barrio_id: String, local_id: String = "") -> void:
 	clock = SimClock.new(1, 11, 30)
 	_sim = RestaurantSim.new(GameData.sim_data(barrio_id, local_id), clock.total_minutes)
+	if _sim.staff.is_empty():
+		# Sin personal, el gestor empieza encargándose de todo (puede dejarlo cuando quiera).
+		_sim.set_manager_covering("todo")
 	get_tree().change_scene_to_file(MAIN_SCENE)
 
 

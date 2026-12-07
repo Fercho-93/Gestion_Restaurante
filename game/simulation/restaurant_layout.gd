@@ -89,6 +89,14 @@ var _ref_floor_cleanliness := 0.0
 var _ref_wall_ambience := 0.0
 ## Celdas donde se pueden poner muebles: celda -> true
 var buildable := {}
+## Celdas de la cocina donde se pueden poner equipos (fogones, horno, nevera...): celda -> true
+var kitchen_buildable := {}
+## Lo que da la cocina: equipos disponibles (etiqueta -> cuántos), platos más que cada
+## cocinero lleva a la vez, fracción de tiempo que se ahorra y limpieza que aporta.
+var kitchen_tags := {}
+var kitchen_capacity := 0
+var kitchen_speed := 0.0
+var kitchen_cleanliness := 0.0
 ## Celdas que deben quedar libres (puestos, pase, recepción, usos de objetos...): celda -> true
 var reserved := {}
 var _fixed_obstacles: Array[Vector2i] = []
@@ -149,6 +157,7 @@ func _init(d: Dictionary, furniture_catalog: Dictionary = {}, finishes: Dictiona
 			"color": Color(z["color"]),
 			"bloqueada": z.get("bloqueada", false),
 			"construible": z.get("construible", false),
+			"equipable": z.get("equipable", false),
 		})
 	_find_buildable_cells()
 	_init_finishes()
@@ -175,13 +184,19 @@ func _find_buildable_cells() -> void:
 		reserved[o["celda"]] = true
 		reserved[o["uso"]] = true
 	for zone in zones:
-		if not zone["construible"]:
+		if not zone["construible"] and not zone["equipable"]:
 			continue
 		var rect: Rect2i = zone["rect"]
 		for x in range(rect.position.x, rect.end.x):
 			for y in range(rect.position.y, rect.end.y):
 				var c := Vector2i(x, y)
-				if not counter_cells.has(c) and not _fixed_obstacles.has(c) and not reserved.has(c):
+				if counter_cells.has(c) or _fixed_obstacles.has(c) or reserved.has(c):
+					continue
+				if zone["equipable"]:
+					# En la cocina solo van equipos, y los puestos de los cocineros quedan libres.
+					if not cook_stations.has(c):
+						kitchen_buildable[c] = true
+				else:
 					buildable[c] = true
 
 
@@ -238,12 +253,23 @@ func placement_problem(tipo: String, cell: Vector2i, rot: int, ignore_uid: int =
 		return "Mueble desconocido"
 	var fp := footprint(tipo, cell, rot)
 	if catalog[tipo].get("techo", false):
+		if catalog[tipo].get("zona", "") != "":
+			# Colgar algo en la cocina (una campana): vale cualquier casilla de la cocina.
+			return "" if zone_name_at(cell) == catalog[tipo]["zona"] else "Esto va en la cocina"
 		# Colgar algo del techo: vale cualquier casilla del comedor o del despacho.
 		if not buildable.has(cell) and not _is_hangable(cell):
 			return "Aquí no se puede colgar"
 		return ""
 	var def: Dictionary = catalog[tipo]
-	if def.get("solo_en", "") != "":
+	var in_kitchen_only: bool = def.get("zona", "") != ""
+	for c in fp["solid"] + fp["seats"]:
+		if not in_kitchen_only and kitchen_buildable.has(c):
+			return "En la cocina solo van los equipos de cocina"
+	if in_kitchen_only:
+		for c in fp["solid"]:
+			if not kitchen_buildable.has(c):
+				return "Esto va en la cocina"
+	elif def.get("solo_en", "") != "":
 		for c in fp["solid"]:
 			var room := room_at(c)
 			if room.is_empty() or room["tipo"] != def["solo_en"]:
@@ -263,7 +289,7 @@ func placement_problem(tipo: String, cell: Vector2i, rot: int, ignore_uid: int =
 		for c in other["solid"] + other["seats"]:
 			taken[c] = true
 	for c in fp["solid"] + fp["seats"]:
-		if not buildable.has(c):
+		if not (kitchen_buildable.has(c) if in_kitchen_only else buildable.has(c)):
 			return "Aquí no se puede poner" if not reserved.has(c) else "Ese sitio tiene que quedar libre"
 		if taken.has(c):
 			return "Choca con otro mueble"
@@ -291,6 +317,7 @@ func accessibility_problem() -> String:
 	if kitchen_door != Vector2i(-999, -999):
 		must_reach.append(kitchen_door)
 	must_reach.append_array(waiter_homes)
+	must_reach.append_array(cook_stations)
 	for o in objects.values():
 		must_reach.append(o["uso"])
 	must_reach.append_array(use_cells())
@@ -350,11 +377,20 @@ func _rebuild() -> void:
 	tables.clear()
 	obstacles = _fixed_obstacles.duplicate()
 	_furniture_ambience = 0.0
+	kitchen_tags = _fixed_kitchen_tags()
+	kitchen_capacity = 0
+	kitchen_speed = 0.0
+	kitchen_cleanliness = 0.0
 	stools.clear()
 	objects = _fixed_objects.duplicate(true)
 	for f in furniture:
 		var def: Dictionary = catalog.get(f["tipo"], {})
 		_furniture_ambience += float(def.get("ambiente", 0))
+		for tag in def.get("equipo", []):
+			kitchen_tags[tag] = int(kitchen_tags.get(tag, 0)) + 1
+		kitchen_capacity += int(def.get("capacidad", 0))
+		kitchen_speed += float(def.get("rapidez", 0.0))
+		kitchen_cleanliness += float(def.get("limpieza", 0.0))
 		if def.get("taburete", false):
 			stools.append(f["celda"])
 		if def.has("objeto"):
@@ -491,6 +527,45 @@ static func v2i(a: Array) -> Vector2i:
 
 
 # --- Acabados: suelos y paredes ------------------------------------------------------------
+
+## Lo que trae la cocina de fábrica: un fuego en cada puesto y la encimera de trabajo.
+func _fixed_kitchen_tags() -> Dictionary:
+	var tags := {}
+	if not cook_stations.is_empty():
+		tags["fuego"] = cook_stations.size()
+	if not counter_cells.is_empty():
+		tags["mesa"] = 1
+	return tags
+
+
+## ¿Hay en la cocina todo este equipo?
+func has_equipment(tags: Array) -> bool:
+	for tag in tags:
+		if int(kitchen_tags.get(tag, 0)) <= 0:
+			return false
+	return true
+
+
+## Qué equipo falta para esto.
+func missing_equipment(tags: Array) -> Array:
+	return tags.filter(func(tag): return int(kitchen_tags.get(tag, 0)) <= 0)
+
+
+## Celdas donde se puede colocar este mueble (las de la cocina para los equipos).
+func cells_for(tipo: String) -> Dictionary:
+	return kitchen_buildable if catalog.get(tipo, {}).get("zona", "") != "" else buildable
+
+
+## Casillas del comedor donde caben mesas y decoración.
+func dining_cells() -> int:
+	var n := 0
+	for zone in zones:
+		if zone["nombre"] == "Comedor":
+			for c in buildable:
+				if zone["rect"].has_point(c):
+					n += 1
+	return n
+
 
 func _is_hangable(cell: Vector2i) -> bool:
 	for zone in zones:
@@ -654,7 +729,7 @@ func _recompute_finish_effects() -> void:
 		extra = (_floor_ambience() - _ref_floor_ambience) + (_wall_ambience() - _ref_wall_ambience)
 		clean = _floor_cleanliness() - _ref_floor_cleanliness
 	ambiente = clampf(ambiente_base + _furniture_ambience + extra, 0.0, 100.0)
-	limpieza = clampf(limpieza_base + clean, 0.0, 100.0)
+	limpieza = clampf(limpieza_base + clean + kitchen_cleanliness, 0.0, 100.0)
 
 
 # --- Habitaciones --------------------------------------------------------------------------

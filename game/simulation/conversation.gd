@@ -49,6 +49,10 @@ static func options(target: Dictionary, sim: RestaurantSim) -> Array:
 	if e is Manager:
 		if e.energy < 90.0:
 			list.append({ "id": "cafe", "texto": "Ir a tomar un café", "trabajo": true })
+		if e.covering != "todo":
+			list.append({ "id": "cubrir_todo", "texto": "Encargarme de todo (cocinar, atender y limpiar)", "trabajo": true })
+		if e.covering != "cocina":
+			list.append({ "id": "cubrir_cocina", "texto": "Ponerme a cocinar", "trabajo": true })
 		if e.covering != "sala":
 			list.append({ "id": "cubrir_sala", "texto": "Ponerme a atender mesas", "trabajo": true })
 		if e.covering != "limpieza":
@@ -111,6 +115,10 @@ static func opening(target: Dictionary, sim: RestaurantSim) -> String:
 				return "Estoy atendiendo mesas. ¿Sigo o hago otra cosa?" + tired
 			"limpieza":
 				return "Estoy limpiando el local. ¿Sigo o hago otra cosa?" + tired
+			"cocina":
+				return "Estoy pendiente de los fogones. ¿Sigo o hago otra cosa?" + tired
+			"todo":
+				return "Me encargo de todo: cocina, sala y limpieza. ¿Sigo o hago otra cosa?" + tired
 		return "¿Qué hago ahora?" + tired
 	if e is StaffMember:
 		var mood_hint := "" if e.moral >= 40.0 else " (Se le ve cansado.)"
@@ -155,6 +163,12 @@ static func choose(target: Dictionary, option_id: String, sim: RestaurantSim) ->
 			"cafe":
 				sim.order_manager_use("cafetera")
 				return "Un cafecito y como nuevo."
+			"cubrir_todo":
+				sim.set_manager_covering("todo")
+				return "A currar: cocina, mesas y limpieza, todo en uno."
+			"cubrir_cocina":
+				sim.set_manager_covering("cocina")
+				return "A los fogones."
 			"cubrir_sala":
 				sim.set_manager_covering("sala")
 				return "Manos a la obra: a atender mesas."

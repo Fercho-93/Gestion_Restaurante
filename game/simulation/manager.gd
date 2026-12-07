@@ -32,6 +32,11 @@ var task := {}
 var covering := ""
 ## Trato con los clientes: el jefe suele caer bien.
 var trato := 80.0
+## Como cocinero: el gestor se defiende, pero no es un profesional.
+var habilidad := 55.0
+var velocidad := 55.0
+## Platos que tiene al fuego: [{grupo, receta, tiempo}].
+var tickets: Array[Dictionary] = []
 ## Energía de 0 a 100: baja con el día (más andando y trabajando); el café y la noche la
 ## recuperan. Por debajo de 50 va más lento y trata peor; a 0 está agotado.
 var energy := 100.0
@@ -44,6 +49,16 @@ var walk_zone := ""
 
 func _init(start: Vector2i) -> void:
 	mover = Mover.new(start, Mover.BASE_SPEED * 1.1)
+
+
+## Habilidad en cocina: cansado, cocina peor.
+func effective_skill() -> float:
+	return clampf(habilidad * lerpf(0.7, 1.0, energy / 100.0), 0.0, 100.0)
+
+
+## Cuántos platos puede llevar a la vez.
+func cooking_capacity() -> int:
+	return 2 + int(habilidad / 40.0)
 
 
 func walk_to(layout: RestaurantLayout, cell: Vector2i, occupied: Array[Vector2i]) -> void:
@@ -168,6 +183,12 @@ func describe() -> String:
 		return "Atendiendo mesas (sin nada pendiente)"
 	if covering == "limpieza":
 		return "Limpiando (todo limpio)"
+	if covering == "cocina":
+		return "Pendiente de la cocina (sin nada que preparar)"
+	if covering == "todo":
+		return "Pendiente de todo (nada urgente)"
+	if not tickets.is_empty():
+		return "Libre (tiene %d plato(s) al fuego)" % tickets.size()
 	return "Libre"
 
 
@@ -179,6 +200,10 @@ func _task_text() -> String:
 		"acomodar": return "Acompañando a unos clientes"
 		"recoger_mesa": return "Recogiendo una mesa"
 		"fregar": return "Fregando el suelo"
+		"cocinar": return "Poniendo platos al fuego"
+		"barra": return "Sirviendo en la barra"
+		"limpiar_barra": return "Limpiando la barra"
+		"limpiar_bano": return "Limpiando los baños"
 	return "Trabajando"
 
 

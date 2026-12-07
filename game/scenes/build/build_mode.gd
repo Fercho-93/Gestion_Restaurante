@@ -12,6 +12,7 @@ const OK_COLOR := Color(0.3, 0.85, 0.4, 0.55)
 const BAD_COLOR := Color(0.95, 0.3, 0.3, 0.55)
 const PICK_COLOR := Color(1.0, 0.82, 0.3, 0.6)
 const AREA_COLOR := Color(1, 1, 1, 0.16)
+const KITCHEN_AREA_COLOR := Color(1.0, 0.8, 0.45, 0.2)
 
 var active := false
 var mode := Mode.NADA
@@ -74,6 +75,8 @@ func setup(restaurant_sim: RestaurantSim, iso_camera: IsoCamera, room_finishes: 
 	add_child(_area)
 	for c in sim.layout.buildable:
 		_area.add_child(_tile(c, AREA_COLOR, 0.012))
+	for c in sim.layout.kitchen_buildable:
+		_area.add_child(_tile(c, KITCHEN_AREA_COLOR, 0.012))
 	sim.layout_changed.connect(_refresh)
 
 
@@ -656,7 +659,7 @@ func _tile(c: Vector2i, color: Color, height: float) -> MeshInstance3D:
 
 ## La casilla más cercana a `c` donde cabe el mueble que se va a colocar (o `c` si no hay).
 func _nearest_buildable(c: Vector2i) -> Vector2i:
-	var candidates: Array = sim.layout.buildable.keys()
+	var candidates: Array = sim.layout.cells_for(tipo).keys()
 	candidates.sort_custom(func(a: Vector2i, b: Vector2i): return Vector2(a - c).length() < Vector2(b - c).length())
 	for b in candidates.slice(0, 40):
 		if sim.layout.furniture_at(b).is_empty() and sim.layout.placement_problem(tipo, b, rot, -1, sim.people_cells()) == "":

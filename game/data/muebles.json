@@ -93,5 +93,13 @@
 		"id": "ordenador", "nombre": "Escritorio con ordenador", "categoria": "equipo", "tipo": "decoracion", "solo_en": "despacho",
 		"precio": 700, "ambiente": 0, "estilo": "ordenador", "uso": [-1, 0], "objeto": "ordenador",
 		"descripcion": "Para el despacho."
-	}
+	},
+	{"id": "fogon_4", "nombre": "Cocina de 4 fuegos", "categoria": "cocina", "tipo": "decoracion", "zona": "Cocina", "precio": 650, "ambiente": 0, "estilo": "fogon_4", "equipo": ["fuego"], "capacidad": 1, "descripcion": "Más fuegos: cada cocinero puede llevar un plato más a la vez."},
+	{"id": "horno", "nombre": "Horno", "categoria": "cocina", "tipo": "decoracion", "zona": "Cocina", "precio": 1100, "ambiente": 0, "estilo": "horno", "equipo": ["horno"], "descripcion": "Imprescindible para asar y gratinar: pollo asado, macarrones gratinados..."},
+	{"id": "plancha", "nombre": "Plancha y parrilla", "categoria": "cocina", "tipo": "decoracion", "zona": "Cocina", "precio": 850, "ambiente": 0, "estilo": "plancha", "equipo": ["plancha"], "descripcion": "Para las carnes a la brasa, como el entrecot."},
+	{"id": "nevera", "nombre": "Nevera industrial", "categoria": "cocina", "tipo": "decoracion", "zona": "Cocina", "precio": 1400, "ambiente": 0, "estilo": "nevera", "equipo": ["nevera"], "descripcion": "Mantiene el frío: hace falta para los postres y platos fríos como el flan."},
+	{"id": "mesa_acero", "nombre": "Mesa de trabajo", "categoria": "cocina", "tipo": "decoracion", "zona": "Cocina", "precio": 380, "ambiente": 0, "estilo": "mesa_acero", "rapidez": 0.05, "descripcion": "Más sitio para preparar: los platos salen un 5 % antes."},
+	{"id": "fregadero", "nombre": "Fregadero industrial", "categoria": "cocina", "tipo": "decoracion", "zona": "Cocina", "precio": 300, "ambiente": 0, "estilo": "fregadero", "limpieza": 2, "descripcion": "Se friega sobre la marcha: la cocina se ve más limpia."},
+	{"id": "lavavajillas", "nombre": "Lavavajillas", "categoria": "cocina", "tipo": "decoracion", "zona": "Cocina", "precio": 950, "ambiente": 0, "estilo": "lavavajillas", "limpieza": 4, "descripcion": "Vajilla siempre limpia y la cocina, impecable."},
+	{"id": "campana", "nombre": "Campana extractora", "categoria": "cocina", "tipo": "decoracion", "zona": "Cocina", "techo": true, "precio": 700, "ambiente": 0, "estilo": "campana", "limpieza": 3, "descripcion": "Se lleva los humos y la grasa: local más limpio."}
 ]

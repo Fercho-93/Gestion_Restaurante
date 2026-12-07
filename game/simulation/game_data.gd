@@ -56,7 +56,7 @@ func load_all() -> void:
 ## Todo lo que necesita RestaurantSim para arrancar. Con un barrio, la clientela son sus
 ## vecinos; sin él, clientes anónimos con la demanda genérica.
 ## Con un local, se parte de ese local vacío comprado con el dinero inicial: queda lo que
-## sobra y solo el personal imprescindible (un camarero y un cocinero).
+## sobra y sin personal (el gestor se encarga de todo hasta que contrate).
 func sim_data(barrio_id: String = "", local_id: String = "") -> Dictionary:
 	var data := { "ingredients": ingredients, "recipes": recipes, "start": start, "demand": demand, "muebles": muebles,
 			"acabados": { "suelos": suelos, "paredes": paredes, "habitaciones": habitaciones } }
@@ -70,8 +70,10 @@ func sim_data(barrio_id: String = "", local_id: String = "") -> Dictionary:
 		var begin: Dictionary = start.duplicate(true)
 		begin["local"] = LocalFactory.build(int(local["comedor"][0]), int(local["comedor"][1]))
 		begin["dinero_inicial"] = NEW_GAME_MONEY - price
-		begin["personal"] = _basic_crew(begin["personal"])
+		# Al empezar no hay nadie contratado: el gestor lo hace todo, también los pedidos.
+		begin["personal"] = []
 		data["start"] = begin
+		data["pedidos_manuales"] = true
 		data["local_comprado"] = { "id": local_id, "nombre": local["nombre"], "precio": price,
 				"tasas_dia": roundf(price / TAX_DIVISOR), "calle": local.get("calle", ""),
 				"visibilidad": float(local.get("visibilidad", 1.0)) }
@@ -85,16 +87,6 @@ func local_price(local_id: String, barrio_id: String) -> int:
 	var factor := float(barrios[barrio_id]["alquiler_dia"]) / 100.0 if barrios.has(barrio_id) else 1.0
 	var location := 0.7 + 0.3 * float(locales[local_id].get("visibilidad", 1.0))
 	return roundi(base * factor * location / 500.0) * 500
-
-
-## El camarero y el cocinero más baratos de la plantilla.
-static func _basic_crew(all: Array) -> Array:
-	var cheapest := {}
-	for p in all:
-		var role: String = p["puesto"]
-		if not cheapest.has(role) or float(p["salario_dia"]) < float(cheapest[role]["salario_dia"]):
-			cheapest[role] = p
-	return cheapest.values()
 
 
 ## Comprueba que el contenido es coherente. Devuelve la lista de errores.

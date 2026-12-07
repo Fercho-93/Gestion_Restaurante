@@ -37,10 +37,12 @@ func calendar_factor(day_index: int, hour: int) -> float:
 
 
 ## Grupos que llegarían en un día entero con reputación media (para previsiones).
-func day_total(day_index: int) -> float:
+## Con `from_hour` y `to_hour`, solo los que llegan entre esas horas (la última, excluida).
+func day_total(day_index: int, from_hour: int = 0, to_hour: int = 24) -> float:
 	var total := 0.0
 	for h in groups_per_hour:
-		total += groups_per_hour[h] * calendar_factor(day_index, h)
+		if h >= from_hour and h < to_hour:
+			total += groups_per_hour[h] * calendar_factor(day_index, h)
 	return total
 
 
