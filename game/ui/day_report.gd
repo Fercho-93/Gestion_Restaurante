@@ -18,6 +18,7 @@ const CATEGORY_NAMES := {
 	"obras": "Obras de habitaciones",
 	"barra": "Ventas de barra",
 	"paredes": "Paredes y ventanas",
+	"multas": "Multas",
 }
 
 var _body: VBoxContainer
@@ -53,7 +54,7 @@ func _ready() -> void:
 func show_report(r: Dictionary) -> void:
 	for child in _body.get_children():
 		child.queue_free()
-	_line("Cierre del día %d" % r["dia"], 40)
+	_line("Cierre del día %d · %s" % [r["dia"], r.get("dia_semana", "")], 40)
 	_line("Clientes atendidos: %d (en %d grupos)" % [r["clientes_servidos"], r["grupos_servidos"]])
 	var lost: int = r["grupos_perdidos"]
 	if lost > 0:
@@ -64,6 +65,8 @@ func show_report(r: Dictionary) -> void:
 	_line("Satisfacción media: %d/100 · Reputación: %.1f/5" % [roundi(r["satisfaccion_media"]), r["reputacion"]])
 	if r["platos_tirados"] > 0:
 		_line("Platos tirados: %d" % r["platos_tirados"], 24, Color("e57373"))
+	for text in r.get("incidencias", []):
+		_line(text, 24, Color("ffb74d"))
 	if r.get("sin_banos", 0) > 0:
 		_line("Clientes que buscaron los baños y no había: %d" % r["sin_banos"], 24, Color("e57373"))
 	for k in r["ingresos"]:

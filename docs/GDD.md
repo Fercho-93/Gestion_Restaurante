@@ -113,11 +113,49 @@ Bucle largo: local pequeño → reputación → reformas → segundo local → c
     largas y fuertes por la noche. Precios medios.
   - **Oficinas**: avalancha a mediodía de gente con prisa, casi nadie por la noche.
     Servir rápido es lo que más importa.
-- Cada barrio define (en `data/barrios.json`): su población por perfiles, las llegadas
-  por hora, el tamaño de los grupos, el nivel de precios "normal", el alquiler y lo
-  animada que está la calle. Se pueden añadir barrios solo con datos (comida rápida,
-  centro turístico, residencial familiar…).
-- Más adelante: competencia en el barrio, mudarse o abrir un segundo local.
+- Cada barrio define (en `data/barrios.json`): su población por perfiles, la gente que
+  sale a comer por la zona cada hora, el tamaño de los grupos, el nivel de precios
+  "normal", el alquiler y lo animada que está la calle. Se pueden añadir barrios solo con
+  datos (comida rápida, centro turístico, residencial familiar…).
+- **Competencia** (`competencia`): cada barrio tiene sus rivales, con tipo de cocina,
+  precio (respecto a lo normal del barrio), nota, tamaño y público al que se dirigen. La
+  gente que sale a comer se reparte entre ellos y tú según lo que atrae cada sitio:
+  `estrellas^1,5 × atractivo del precio` (el precio pesa según la sensibilidad de cada
+  perfil). Un rival que no se dirige a un perfil le atrae un 30 %. Con un solo rival igual
+  que tú te llevas la mitad, y esa es la afluencia "normal". También cambia *quién* viene:
+  llegan más los perfiles que no tienen una alternativa clara.
+  - Universitario: lleno de bares baratos. Bajar precios un 20 % atrae bastante más gente.
+  - Acomodado: dos rivales caros. Un restaurante normal se lleva la mitad.
+  - Alternativo y oficinas: bastante saturados, sobre todo a mediodía en las oficinas.
+- **Días de la semana y estaciones** (`semana`, `meses`): la partida empieza el lunes 1 de
+  septiembre y cada día de juego es un día del calendario (`Calendar`). Cada barrio tiene
+  un multiplicador por día de la semana, separado para comidas y cenas, y otro por mes.
+  Las oficinas se vacían el fin de semana y en agosto; el alternativo se llena el viernes y
+  el sábado por la noche; el universitario tiene el jueves de fiesta, baja en los exámenes
+  de enero y junio y se muere en verano; el acomodado tiene comidas familiares el domingo y
+  se va de vacaciones en agosto. El HUD muestra la fecha ("Lun 1 sep") y el ordenador, la
+  previsión de los próximos siete días.
+- **Gente de fuera y visibilidad** (`de_paso`, `transporte`; `calle` y `visibilidad` en
+  `locales.json`): además de los vecinos, llegan grupos de fuera del barrio (turistas,
+  visitas de negocios, gente que sale de noche). Tienen perfil y rasgos, pero no se guardan
+  ni vuelven, aunque su opinión cuenta para la reputación. Cuántos llegan depende de lo
+  bien comunicado que esté el barrio y de lo que se ve el local. Cada local tiene una
+  ubicación (calle secundaria, calle principal, esquina, plaza): uno visible atrae mucha
+  más gente de fuera y algo más de vecinos, pero cuesta más. Nuevo perfil: turista.
+- **Normativa y vecindad** (`normativa`):
+  - Licencia: hasta qué hora puede entrar gente. En el ordenador el gestor elige la última
+    entrada (21:00 a 00:00) y puede pasarse de la licencia, a su riesgo.
+  - Hora de silencio: desde ella, la gente que hay dentro o esperando en la puerta hace
+    ruido (los ruidosos, casi el doble). Cada hora hay una probabilidad de queja que
+    depende de ese ruido y de lo quisquillosos que sean los vecinos. La primera queja es un
+    aviso de la policía; las siguientes, multas crecientes. Una semana sin quejas y se
+    olvida.
+  - Inspecciones: cada día hay una probabilidad (distinta en cada barrio) de que pase un
+    inspector durante el servicio. Revisa la limpieza, que haya aseos para los clientes y
+    el horario. La primera vez que ve un problema solo avisa; si se repite, multa. Todo
+    aparece como aviso en pantalla y en el informe del día.
+  - Pendiente: permisos y tasa de terraza, cuando haya terrazas.
+- Más adelante: rivales que abren, cierran y mejoran; mudarse o abrir un segundo local.
 
 ### 5.1.1 La gente del barrio (la "IA" de los personajes)
 Inspirado en los Sims pero centrado en el restaurante: la vida fuera del local solo se
@@ -149,6 +187,7 @@ Plan para escalar la IA (siguientes fases):
 2. Relaciones vecino ↔ local más ricas: boca a boca (los vecinos contentos traen a
    otros), reseñas que leen los demás, rivales del barrio.
 3. Eventos del barrio (fiestas, exámenes, verano) que cambian la demanda unos días.
+   ✅ Base hecha: semana y meses por barrio (apartado 5.1). Faltan fiestas puntuales.
 
 ### 5.2 Local
 - **Alquiler** (fianza + mensualidad) o **compra** (préstamo hipotecario).
@@ -458,6 +497,10 @@ Hito 1 en curso:
   y datos del barrio en el resumen del ordenador. En una semana simulada el barrio
   universitario ya da beneficio (alquiler barato) y el acomodado pierde dinero hasta
   que se suban los precios: hace falta Carta y precios.
+- ✅ Barrios más realistas (apartado 5.1): competencia con rivales, días de la semana y
+  estaciones, gente de fuera del barrio con locales más o menos visibles, y normativa
+  (licencia, quejas por ruido e inspecciones). Nuevo módulo del ordenador, "Barrio y
+  horario", para elegir la hora de cierre y ver rivales, clientela y previsión de la semana.
 - ✅ Modo construcción, paso 1 (apartado 5.3): comprar, colocar, girar, mover y vender
   mesas y decoración, con avisos y sin poder tapar el paso. El ambiente del local sale de
   los muebles. Tráfico más robusto en pasillos estrechos.

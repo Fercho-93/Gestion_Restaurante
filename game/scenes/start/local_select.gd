@@ -350,6 +350,8 @@ func _card(local_id: String, index: int) -> Control:
 	var layout := RestaurantLayout.new(plan, GameData.muebles)
 	var tables := int(layout.buildable.size() / 5.0)
 	box.add_child(_label("%d × %d casillas · caben unas %d mesas" % [plan["tamano"][0], plan["tamano"][1], tables], 18, FAINT_INK))
+	if local.has("calle"):
+		box.add_child(_label("%s · %s" % [local["calle"], _visibility_word(float(local.get("visibilidad", 1.0)))], 18, INK, true))
 	box.add_child(_label(local["descripcion"], 19, SOFT_INK))
 	var push := Control.new()
 	push.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -359,6 +361,15 @@ func _card(local_id: String, index: int) -> Control:
 	box.add_child(price_label)
 	box.add_child(_label("Tasas: %d €/día" % roundi(price / GameData.TAX_DIVISOR) if can_buy else "Fuera de tu presupuesto", 18, FAINT_INK if can_buy else BAD))
 	return card
+
+
+## Lo que se ve el local desde la calle: atrae a la gente de fuera del barrio.
+static func _visibility_word(v: float) -> String:
+	if v >= 1.2:
+		return "lo ve todo el que pasa"
+	if v >= 1.0:
+		return "se ve bien"
+	return "poco visible"
 
 
 func _price(local_id: String) -> int:

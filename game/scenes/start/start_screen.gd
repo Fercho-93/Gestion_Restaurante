@@ -416,10 +416,24 @@ func _card(b: Dictionary, index: int, max_flow: float) -> Control:
 	card.bars.append(_stat(box, "Precios", clampf(price / 1.5, 0.0, 1.0), col, _price_word(price).capitalize()))
 	card.bars.append(_stat(box, "Locales", clampf(rent / 160.0, 0.0, 1.0), col, _land_word(rent)))
 	card.bars.append(_stat(box, "Afluencia", clampf(flow / max_flow, 0.0, 1.0), col, _flow_word(flow / max_flow)))
+	var rivalry := 1.0 - _share(b)
+	card.bars.append(_stat(box, "Rivales", clampf(rivalry, 0.0, 1.0), col, _rivalry_word(rivalry)))
 
 	var facts := HFlowContainer.new()
+	facts.add_theme_constant_override("h_separation", 8)
+	facts.add_theme_constant_override("v_separation", 6)
 	box.add_child(facts)
 	facts.add_child(_chip(_rush_word(b["grupos_por_hora"]), col))
+	var weekend := _weekend_word(b)
+	if weekend != "":
+		facts.add_child(_chip(weekend, col))
+	var season := _season_word(b)
+	if season != "":
+		facts.add_child(_chip(season, col))
+	var rules: Dictionary = b.get("normativa", {})
+	if not rules.is_empty():
+		facts.add_child(_chip("Licencia hasta las %02d:00" % (int(rules["ultima_entrada_max"]) % 24), col))
+		facts.add_child(_chip(_neighbors_word(float(rules.get("quejas_ruido", 0.0))), col))
 
 	var population: Dictionary = b["poblacion"]
 	var ids := population.keys()
@@ -429,6 +443,15 @@ func _card(b: Dictionary, index: int, max_flow: float) -> Control:
 		var profile: Dictionary = GameData.perfiles[profile_id]
 		parts.append("%s %d%%" % [profile["nombre"], roundi(population[profile_id] * 100.0)])
 	box.add_child(_label("Gente: " + "  ·  ".join(parts), 18, FAINT_INK))
+	var rival_names: PackedStringArray = []
+	for r in b.get("competencia", []):
+		rival_names.append("%s (%s)" % [r["nombre"], String(r["tipo"]).to_lower()])
+	if not rival_names.is_empty():
+		box.add_child(_label("Rivales: " + ", ".join(rival_names), 18, FAINT_INK))
+	if b.has("de_paso"):
+		box.add_child(_label("De fuera: %d %% de la clientela · %s" % [
+				roundi(float(b["de_paso"]["proporcion"]) * float(b.get("transporte", {}).get("factor", 1.0)) * 100.0),
+				b.get("transporte", {}).get("texto", "")], 18, FAINT_INK))
 	box.add_child(_label(b["consejo"], 18, SOFT_INK))
 
 	var push := Control.new()
@@ -537,12 +560,70 @@ static func _flow(b: Dictionary) -> float:
 	return total
 
 
+## Parte de la clientela que se llevaría un restaurante normal (3★, precios normales).
+static func _share(b: Dictionary) -> float:
+	var competition := Competition.new(b.get("competencia", []), GameData.perfiles)
+	return competition.plan(b["poblacion"], 3.0, 1.0)["share"]
+
+
+static func _rivalry_word(rivalry: float) -> String:
+	if rivalry < 0.55:
+		return "Pocos"
+	if rivalry < 0.78:
+		return "Bastantes"
+	return "Muchos"
+
+
+## Cómo cambia el fin de semana respecto a entre semana.
+static func _weekend_word(b: Dictionary) -> String:
+	var week: Dictionary = b.get("semana", {})
+	if week.is_empty():
+		return ""
+	var weekday := 0.0
+	var weekend := 0.0
+	for meal in week:
+		for i in 7:
+			if i < 5:
+				weekday += float(week[meal][i]) / 5.0
+			else:
+				weekend += float(week[meal][i]) / 2.0
+	if weekend < weekday * 0.5:
+		return "Vacío el fin de semana"
+	if weekend > weekday * 1.2:
+		return "Lleno el fin de semana"
+	return ""
+
+
+## El mes más flojo, si se nota mucho.
+static func _season_word(b: Dictionary) -> String:
+	var months: Array = b.get("meses", [])
+	if months.is_empty():
+		return ""
+	var low := 0
+	for i in months.size():
+		if float(months[i]) < float(months[low]):
+			low = i
+	if float(months[low]) > 0.7:
+		return "Estable todo el año"
+	if low == 6 or low == 7:
+		return "Muerto en verano" if float(months[low]) < 0.4 else "Flojo en verano"
+	return "Flojo en %s" % Calendar.MONTHS[low]
+
+
+static func _neighbors_word(complaints: float) -> String:
+	if complaints >= 0.8:
+		return "Vecinos quisquillosos"
+	if complaints >= 0.4:
+		return "Quejas por ruido"
+	return "Vecinos tolerantes"
+
+
 static func _flow_word(ratio: float) -> String:
 	if ratio > 0.85:
 		return "Muy alta"
 	if ratio > 0.62:
 		return "Alta"
-	return "Media"
+	return "Media" if ratio > 0.35 else "Baja"
 
 
 ## Cuándo hay más gente: a mediodía, por la noche o en los dos.

@@ -31,6 +31,11 @@ func _initialize() -> void:
 	test_manager_helps_arriving_customers()
 	test_neighborhood_population()
 	test_barrios_play_differently()
+	test_calendar()
+	test_week_and_seasons()
+	test_competition()
+	test_visitors_and_visibility()
+	test_noise_and_inspections()
 	test_profiles_change_behavior()
 	test_person_sheet()
 	test_build_furniture()
@@ -842,6 +847,127 @@ func test_barrios_play_differently() -> void:
 			executive_steak += 1
 	check(executive_steak > student_steak * 2, "el ejecutivo pide entrecot mucho más que el estudiante (%d vs %d)" % [executive_steak, student_steak])
 	print("Barrios: entrecot a 25 € → estudiante %d/400, ejecutivo %d/400" % [student_steak, executive_steak])
+
+
+func test_calendar() -> void:
+	check(Calendar.weekday(0) == 0 and Calendar.long_text(0) == "lunes 1 de septiembre", "la partida empieza el lunes 1 de septiembre: " + Calendar.long_text(0))
+	check(Calendar.short_text(5) == "Sáb 6 sep" and Calendar.is_weekend(6) and not Calendar.is_weekend(4), "fines de semana: " + Calendar.short_text(5))
+	check(Calendar.month_day(30) == [10, 1], "el día 31 de partida es el 1 de octubre")
+	check(Calendar.month_day(122) == [1, 1], "y a los 122 días, el 1 de enero")
+	check(Calendar.month(334) == 8, "a los 334 días es agosto")
+
+
+func test_week_and_seasons() -> void:
+	var offices := RestaurantSim.new(load_data("oficinas"), 11 * 60, 5)
+	var nightlife := RestaurantSim.new(load_data("alternativo"), 11 * 60, 5)
+	var campus := RestaurantSim.new(load_data("universitario"), 11 * 60, 5)
+	check(offices.demand.calendar_factor(0, 13) > 4.0 * offices.demand.calendar_factor(5, 13), "las oficinas se vacían el fin de semana")
+	check(nightlife.demand.calendar_factor(5, 21) > 2.0 * nightlife.demand.calendar_factor(0, 21), "el alternativo se llena el sábado por la noche")
+	check(campus.demand.calendar_factor(3, 21) > campus.demand.calendar_factor(0, 21), "el jueves universitario se sale de noche")
+	check(campus.demand.day_total(334) < 0.4 * campus.demand.day_total(0), "en agosto no hay estudiantes")
+	check(campus.demand.day_total(122 + 160) < campus.demand.day_total(40), "en junio, exámenes: menos gente que en octubre")
+	# Un sábado entero en las oficinas y un lunes: el lunes viene mucha más gente.
+	var served := {}
+	for start_day in [0, 5]:
+		var sim := RestaurantSim.new(load_data("oficinas"), start_day * 24 * 60 + 11 * 60, 21)
+		var count := [0]
+		sim.group_left.connect(func(_g): count[0] += 1)
+		while sim.minutes < start_day * 24 * 60 + 23 * 60:
+			sim.update(0.25)
+		served[start_day] = count[0]
+	check(served[0] > 3 * maxi(1, served[5]), "en las oficinas, un lunes (%d grupos) frente a un sábado (%d)" % [served[0], served[5]])
+
+
+func test_competition() -> void:
+	var profiles := { "estudiante": { "sensibilidad_precio": 1.7 }, "sibarita": { "sensibilidad_precio": 0.5 } }
+	var empty := Competition.new([], profiles)
+	check(is_equal_approx(empty.share("estudiante", 3.0, 1.0), 1.0), "sin rivales, toda la clientela es tuya")
+	var one := Competition.new([{ "nombre": "Igual", "precio": 1.0, "nota": 3.0, "publico": ["estudiante"] }], profiles)
+	check(is_equal_approx(one.share("estudiante", 3.0, 1.0), 0.5), "con un rival igual, la mitad")
+	check(is_equal_approx(one.plan({ "estudiante": 1.0 }, 3.0, 1.0)["factor"], 1.0), "y eso es la afluencia normal")
+	check(one.share("sibarita", 3.0, 1.0) > 0.7, "un rival que no se dirige a ti apenas te quita gente")
+	check(one.share("estudiante", 4.5, 1.0) > one.share("estudiante", 3.0, 1.0), "mejor nota, más clientela")
+	check(one.share("estudiante", 3.0, 0.8) > one.share("estudiante", 3.0, 1.2), "más barato, más clientela")
+	var cheap_gain := one.share("estudiante", 3.0, 0.8) - one.share("estudiante", 3.0, 1.0)
+	var rich_gain := one.share("sibarita", 3.0, 0.8) - one.share("sibarita", 3.0, 1.0)
+	check(cheap_gain > rich_gain, "bajar precios atrae mucho más a estudiantes que a sibaritas")
+	var tilt := one.plan({ "estudiante": 0.5, "sibarita": 0.5 }, 3.0, 1.0)
+	check(tilt["accept"]["sibarita"] > tilt["accept"]["estudiante"], "llegan más de los que no tienen alternativa")
+	# En el juego: el barrio universitario está lleno de bares baratos.
+	var campus := RestaurantSim.new(load_data("universitario"), 11 * 60, 5)
+	campus._update_market(true)
+	var normal: float = campus.market["vecinos"]["factor"]
+	for recipe_id in campus.menu:
+		campus.menu[recipe_id] = float(campus.recipes[recipe_id]["precio_sugerido"]) * campus.price_level * 0.8
+	campus._update_market(true)
+	check(campus.market["vecinos"]["factor"] > normal * 1.2, "en el universitario, bajar precios un 20 %% atrae bastante más gente (%.2f → %.2f)" % [normal, campus.market["vecinos"]["factor"]])
+	var rich := RestaurantSim.new(load_data("acomodado"), 11 * 60, 5)
+	rich._update_market(true)
+	check(rich.market["vecinos"]["share"] > campus.market["vecinos"]["share"], "en el acomodado hay menos competencia")
+
+
+func test_visitors_and_visibility() -> void:
+	var data = load("res://simulation/game_data.gd").new()
+	data.load_all()
+	check(data.local_price("alargado", "alternativo") > data.local_price("pequeno", "alternativo"), "los locales en calle principal cuestan más")
+	var hidden := RestaurantSim.new(data.sim_data("alternativo", "mediano"), 11 * 60, 8)
+	var corner := RestaurantSim.new(data.sim_data("alternativo", "amplio"), 11 * 60, 8)
+	check(corner.visibility > hidden.visibility, "la esquina se ve más que la bocacalle")
+	check(corner.visitor_rate() > hidden.visitor_rate() * 1.3, "y atrae más gente de fuera")
+	var rich := RestaurantSim.new(data.sim_data("acomodado"), 11 * 60, 8)
+	var offices := RestaurantSim.new(data.sim_data("oficinas"), 11 * 60, 8)
+	check(offices.visitor_rate() > rich.visitor_rate(), "a las oficinas se llega mejor que al barrio rico")
+	data.free()
+	# Gente de paso: con perfil y rasgos, pero no son vecinos ni se quedan en el barrio.
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 4
+	var visitors := corner.population.visitor_group(3, rng)
+	check(visitors.size() == 3, "se forma un grupo de gente de fuera")
+	for v in visitors:
+		check(v.de_paso and not corner.population.neighbors.has(v), "no son vecinos")
+		check(corner.population.visitor_profiles().has(v.profile["id"]) or v.profile["id"] == visitors[0].profile["id"], "su perfil es de la gente de paso")
+	# Un sábado en el alternativo llegan vecinos y gente de fuera.
+	var sim := RestaurantSim.new(load_data("alternativo"), 5 * 24 * 60 + 11 * 60, 13)
+	var kinds := { "vecinos": 0, "de_paso": 0 }
+	sim.group_left.connect(func(g: CustomerGroup):
+		var head := g.person(0)
+		if head != null:
+			kinds["de_paso" if head.de_paso else "vecinos"] += 1)
+	while sim.minutes < 5 * 24 * 60 + 23 * 60:
+		sim.update(0.25)
+	check(kinds["vecinos"] > 0 and kinds["de_paso"] > 0, "vienen vecinos (%d) y gente de fuera (%d)" % [kinds["vecinos"], kinds["de_paso"]])
+
+
+func test_noise_and_inspections() -> void:
+	var rich := RestaurantSim.new(load_data("acomodado"), 11 * 60, 3)
+	var campus := RestaurantSim.new(load_data("universitario"), 11 * 60, 3)
+	check(rich.last_entry_hour == 23 and rich.legal_last_entry == 23, "en el acomodado se empieza con la licencia (23:00)")
+	check(campus.legal_last_entry == 24, "en el universitario se puede abrir hasta medianoche")
+	rich.set_last_entry(24)
+	check(rich.last_entry_hour == 24 and rich.inspection_problems().has("Horario por encima de la licencia"), "alargar el horario va contra la licencia")
+	check(rich.noise_complaint_chance(1000.0) > 2.0 * campus.noise_complaint_chance(1000.0), "los vecinos ricos se quejan mucho más del ruido")
+	# Quejas: la primera es un aviso; las siguientes, multas.
+	var money := rich.finances.money
+	rich._noise_complaint()
+	check(is_equal_approx(rich.finances.money, money) and rich.day_stats["incidencias"].size() == 1, "primera queja: solo un aviso")
+	rich._noise_complaint()
+	check(rich.finances.money < money and rich.finances.expenses.has("multas"), "segunda queja: multa")
+	# Inspección: avisa la primera vez y multa si sigue igual.
+	money = rich.finances.money
+	rich._inspect()
+	check(is_equal_approx(rich.finances.money, money), "el inspector primero avisa")
+	rich._inspect()
+	check(rich.finances.money < money, "y luego multa por lo mismo")
+	# Hasta medianoche en un barrio de vecinos quisquillosos acaba habiendo quejas.
+	var loud := RestaurantSim.new(load_data("acomodado"), 11 * 60, 6)
+	loud.set_last_entry(24)
+	var incidents: Array = []
+	loud.day_closed.connect(func(r: Dictionary): incidents.append_array(r["incidencias"]))
+	while loud.minutes < 5 * 24 * 60:
+		loud.update(0.25)
+	var noise := incidents.filter(func(t: String): return t.contains("ruido")).size()
+	check(noise > 0, "abriendo hasta tarde en el acomodado los vecinos se quejan (%d veces en 5 días)" % noise)
+	print("Normativa: 5 días hasta medianoche en el acomodado → %s" % str(incidents))
 
 
 func test_profiles_change_behavior() -> void:

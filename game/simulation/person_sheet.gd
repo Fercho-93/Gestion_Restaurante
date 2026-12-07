@@ -73,6 +73,8 @@ static func _customer(g: CustomerGroup, member: int, sim: RestaurantSim) -> Dict
 		if sim.recipes.has(recipe_id):
 			likes.append(sim.recipes[recipe_id]["nombre"])
 	var visits := "Primera vez aquí" if who.visits == 0 else "Ha venido %d %s" % [who.visits, "vez" if who.visits == 1 else "veces"]
+	if who.de_paso:
+		visits = "No es del barrio: está de paso"
 	return {
 		"perfil": who.profile["nombre"],
 		"resumen": "%s · Suele gastar unos %d € · %s" % [who.nombre, roundi(who.budget), visits],

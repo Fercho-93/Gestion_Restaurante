@@ -63,6 +63,14 @@ const WC_PATIENCE := 8.0
 const COAT_TIME := 0.5
 const WC_MIN_TIME := 1.2
 const WC_MAX_TIME := 2.4
+## Horas de última entrada que puede elegir el gestor (24 = hasta medianoche).
+const CLOSING_OPTIONS: Array[int] = [21, 22, 23, 24]
+## Lo que pesa el ruido (personas × minutos tras la hora de silencio) en las quejas.
+const NOISE_K := 0.00025
+## Días sin quejas tras los que la policía olvida los avisos anteriores.
+const NOISE_MEMORY_DAYS := 7
+## Limpieza por debajo de la cual un inspector pone pegas.
+const INSPECTION_MIN_CLEAN := 55.0
 
 var layout: RestaurantLayout
 var recipes: Dictionary
@@ -111,6 +119,26 @@ var barrio: Dictionary = {}
 var population: Population = null
 ## Cuánto se paga normalmente en el barrio respecto al precio de mercado (1 = normal).
 var price_level := 1.0
+## Restaurantes rivales del barrio (null si la partida no usa barrios).
+var competition: Competition = null
+## Lo que se ve el local desde la calle (1 = normal; calle principal o esquina, más).
+var visibility := 1.0
+## Normativa del barrio: licencia, hora de silencio, quejas, inspecciones y multas.
+var rules: Dictionary = {}
+## Última hora de entrada que permite la licencia del barrio.
+var legal_last_entry := 24
+## Quejas por ruido recientes (la primera es solo un aviso) y día de la última.
+var noise_strikes := 0
+var _last_noise_day := -100
+## Ruido acumulado en la hora actual (personas × minutos tras la hora de silencio).
+var _noise := 0.0
+## Minuto (absoluto) en que pasará hoy un inspector, o -1 si hoy no viene nadie.
+var _inspection_minute := -1.0
+## Problemas por los que un inspector ya ha avisado (la próxima vez, multa).
+var _inspection_warnings: Dictionary = {}
+## Reparto de la clientela con los rivales, recalculado cada hora: {vecinos, de_paso}.
+var market: Dictionary = {}
+var _market_hour := -1
 ## Modo libre del modo construcción: los muebles no cuestan nada.
 var free_build := false
 ## Muebles comprados en la reforma actual (uid -> precio pagado): se devuelven enteros.
@@ -140,11 +168,17 @@ func _init(data: Dictionary, start_minutes: float, random_seed: int = -1) -> voi
 		fixed_costs["alquiler"] = float(barrio["alquiler_dia"])
 		price_level = float(barrio["nivel_precios"])
 		population = Population.new(barrio, data["perfiles"], data["rasgos"], rng)
+		competition = Competition.new(barrio.get("competencia", []), data["perfiles"])
+		rules = barrio.get("normativa", {})
+		legal_last_entry = int(rules.get("ultima_entrada_max", 24))
+		# Se empieza respetando la licencia; alargar el horario es decisión del gestor.
+		last_entry_hour = mini(last_entry_hour, legal_last_entry)
 	if data.has("local_comprado"):
 		# Un local en propiedad no paga alquiler, sino tasas e impuestos.
 		property_local = data["local_comprado"]
 		fixed_costs.erase("alquiler")
 		fixed_costs["tasas"] = float(property_local["tasas_dia"])
+		visibility = float(property_local.get("visibilidad", 1.0))
 	stock_targets = start["stock_objetivo"]
 	for item in start["carta"]:
 		menu[item["receta"]] = float(item["precio"])
@@ -155,6 +189,7 @@ func _init(data: Dictionary, start_minutes: float, random_seed: int = -1) -> voi
 	manager = Manager.new(layout.manager_home)
 	minutes = start_minutes
 	_reset_day_stats()
+	_plan_inspection()
 	_restock()
 
 
@@ -169,6 +204,7 @@ func update(dt: float) -> void:
 	_update_cooks(dt)
 	_update_staff_mood(dt)
 	_update_manager(dt)
+	_update_rules(previous, dt)
 	groups = groups.filter(func(g: CustomerGroup): return g.state != CustomerGroup.State.FUERA)
 	if _crossed(previous, minutes, 0):
 		_close_day()
@@ -1332,33 +1368,203 @@ func _update_wc(g: CustomerGroup, dt: float) -> void:
 					g.mood_bonus += 0.03
 
 
+# --- Horario y normativa del barrio -------------------------------------------------
+
+## Cambia la hora de última entrada (21-24). Pasarse de la licencia del barrio se puede,
+## pero los inspectores lo multan.
+func set_last_entry(h: int) -> void:
+	last_entry_hour = clampi(h, opening_hour + 1, 24)
+
+
+## Hora a partir de la cual el ruido de los clientes molesta a los vecinos.
+func silence_hour() -> int:
+	return int(rules.get("silencio", 24))
+
+
+## ¿Es ya hora de silencio? (Después de medianoche, siempre.)
+func is_quiet_time() -> bool:
+	return hour() >= silence_hour() or hour() < opening_hour
+
+
+## Probabilidad de que los vecinos se quejen si esta hora hay tanta gente dentro.
+func noise_complaint_chance(noise: float) -> float:
+	return 1.0 - exp(-noise * float(rules.get("quejas_ruido", 0.0)) * NOISE_K)
+
+
+func _update_rules(previous: float, dt: float) -> void:
+	if rules.is_empty():
+		return
+	if is_quiet_time():
+		# Cuenta la gente que hay dentro o esperando en la puerta (los ruidosos, más).
+		var people := 0.0
+		for g in groups:
+			if g.state != CustomerGroup.State.SALIENDO and g.state != CustomerGroup.State.FUERA:
+				people += g.size * (1.8 if g.has_trait("ruidoso") else 1.0)
+		_noise += people * dt
+	if floori(previous / 60.0) != floori(minutes / 60.0):
+		if _noise > 0.0 and rng.randf() < noise_complaint_chance(_noise):
+			_noise_complaint()
+		_noise = 0.0
+	if _inspection_minute >= 0.0 and previous < _inspection_minute and minutes >= _inspection_minute:
+		_inspection_minute = -1.0
+		_inspect()
+
+
+## Los vecinos llaman a la policía por el ruido: la primera vez es un aviso; después, multas
+## cada vez más altas. Una semana sin quejas y se olvida.
+func _noise_complaint() -> void:
+	if day() - _last_noise_day > NOISE_MEMORY_DAYS:
+		noise_strikes = 0
+	_last_noise_day = day()
+	noise_strikes += 1
+	if noise_strikes == 1:
+		_incident("Los vecinos se quejan del ruido: la policía te da un primer aviso")
+		return
+	var fine := float(rules.get("multa", 300)) * (1.0 + 0.5 * (noise_strikes - 2))
+	finances.spend("multas", fine)
+	_incident("Quejas por ruido otra vez: multa de %d €" % roundi(fine))
+
+
+## Cada día puede pasar un inspector durante el servicio (más a menudo en unos barrios).
+func _plan_inspection() -> void:
+	_inspection_minute = -1.0
+	if rules.is_empty() or rng.randf() >= float(rules.get("inspecciones", 0.0)):
+		return
+	var start := day() * MINUTES_PER_DAY + (opening_hour + 1) * 60
+	var end := day() * MINUTES_PER_DAY + mini(last_entry_hour, 22) * 60
+	_inspection_minute = rng.randf_range(start, maxf(start + 1.0, end))
+
+
+## Lo que un inspector encontraría mal ahora mismo.
+func inspection_problems() -> Array[String]:
+	var problems: Array[String] = []
+	if cleanliness() < INSPECTION_MIN_CLEAN:
+		problems.append("Local sucio")
+	if usable_bathrooms().is_empty():
+		problems.append("Sin aseos para los clientes")
+	if last_entry_hour > legal_last_entry:
+		problems.append("Horario por encima de la licencia")
+	return problems
+
+
+## Inspección: por lo que ya te avisaron, multa; lo nuevo, solo un requerimiento.
+func _inspect() -> void:
+	var problems := inspection_problems()
+	if problems.is_empty():
+		_incident("Ha pasado un inspector municipal: todo en regla")
+		return
+	var fined: Array[String] = []
+	var warned: Array[String] = []
+	for p in problems:
+		if _inspection_warnings.has(p):
+			fined.append(p)
+		else:
+			warned.append(p)
+			_inspection_warnings[p] = true
+	if not fined.is_empty():
+		var fine := float(rules.get("multa", 300)) * fined.size()
+		finances.spend("multas", fine)
+		_incident("Inspección: multa de %d € (%s)" % [roundi(fine), ", ".join(fined).to_lower()])
+	if not warned.is_empty():
+		_incident("Inspección: aviso por %s. La próxima vez, multa" % ", ".join(warned).to_lower())
+
+
+func _incident(text: String) -> void:
+	day_stats["incidencias"].append(text)
+	announcement.emit(text, layout.spawn_cell)
+
+
 # --- Clientes ---------------------------------------------------------------
 
+## La gente que llega depende de la hora, del día de la semana y del mes, de la reputación,
+## de los rivales del barrio (con quién te repartes la clientela) y de lo visible que es el
+## local. Llegan vecinos (que vuelven y recuerdan) y gente de fuera que pasa por aquí.
 func _spawn_customers(dt: float) -> void:
 	if not is_open_for_new_customers():
 		return
-	var multiplier := 0.5 + reputation
-	for i in demand.arrivals(hour(), dt, multiplier, rng):
-		var g := CustomerGroup.new()
-		g.id = _next_group_id
-		_next_group_id += 1
-		g.size = demand.random_size(rng)
-		if population != null:
-			# Quien viene son vecinos de verdad (si a nadie le apetece venir, no viene nadie).
-			var neighbors := population.pick_group(g.size, day(), rng)
-			if neighbors.is_empty():
-				continue
-			g.size = neighbors.size()
-			g.people.assign(neighbors)
-			g.patience_factor = g.factor("paciencia") * rng.randf_range(0.85, 1.15)
-		else:
-			g.patience_factor = rng.randf_range(0.7, 1.3)
-		for m in g.size:
-			var member := Mover.new(layout.spawn_cell, Mover.BASE_SPEED * rng.randf_range(0.8, 1.0))
-			member.jitter = Vector2(rng.randf_range(-0.25, 0.25), rng.randf_range(-0.25, 0.25))
-			g.members.append(member)
-		_give_personality(g)
-		groups.append(g)
+	var multiplier := (0.5 + reputation) * demand.calendar_factor(day(), hour())
+	if population == null:
+		for i in demand.arrivals(hour(), dt, multiplier, rng):
+			_add_group(demand.random_size(rng), [])
+		return
+	_update_market()
+	var near: Dictionary = market["vecinos"]
+	# Quien vive cerca conoce el sitio aunque esté escondido; aun así, verlo ayuda.
+	var neighbor_rate := multiplier * (1.0 - visitor_base_share()) * lerpf(1.0, visibility, 0.3) * float(near["factor"])
+	for i in demand.arrivals(hour(), dt, neighbor_rate, rng):
+		# Quien viene son vecinos de verdad (si a nadie le apetece venir, no viene nadie).
+		var neighbors := population.pick_group(demand.random_size(rng), day(), rng, near["accept"])
+		if not neighbors.is_empty():
+			_add_group(neighbors.size(), neighbors)
+	var far: Dictionary = market["de_paso"]
+	for i in demand.arrivals(hour(), dt, multiplier * visitor_rate() * float(far["rate"]), rng):
+		var visitors := population.visitor_group(demand.random_size(rng), rng, far["accept"])
+		if not visitors.is_empty():
+			_add_group(visitors.size(), visitors)
+
+
+## Parte de la clientela que en un local normal viene de fuera del barrio.
+func visitor_base_share() -> float:
+	return float(barrio.get("de_paso", {}).get("proporcion", 0.0))
+
+
+## Cuánta gente de fuera llega respecto a la afluencia normal: depende de lo bien comunicado
+## que esté el barrio y de lo que se vea el local desde la calle.
+func visitor_rate() -> float:
+	return visitor_base_share() * float(barrio.get("transporte", {}).get("factor", 1.0)) * visibility
+
+
+## Lo que cobras de media respecto a lo normal en el barrio (1 = precios normales).
+func menu_price_ratio() -> float:
+	var ours := 0.0
+	var fair := 0.0
+	for recipe_id in menu:
+		ours += float(menu[recipe_id])
+		fair += float(recipes[recipe_id]["precio_sugerido"]) * price_level
+	return ours / fair if fair > 0.0 else 1.0
+
+
+## Recalcula (una vez por hora) con cuánta clientela te quedas frente a los rivales.
+func _update_market(force := false) -> void:
+	var now := int(minutes) / 60
+	if now == _market_hour and not force:
+		return
+	_market_hour = now
+	var stars := average_stars()
+	var ratio := menu_price_ratio()
+	market = {
+		"vecinos": competition.plan(barrio["poblacion"], stars, ratio),
+		"de_paso": competition.plan(population.visitor_profiles(), stars, ratio),
+	}
+
+
+## Clientela que llega frente a la afluencia normal del barrio: vecinos y gente de fuera
+## (ya con los rivales y la visibilidad del local). {vecinos, de_paso, parte_de_paso}.
+func clientele_mix() -> Dictionary:
+	if population == null:
+		return {}
+	_update_market()
+	var near := (1.0 - visitor_base_share()) * lerpf(1.0, visibility, 0.3) * float(market["vecinos"]["factor"])
+	var far := visitor_rate() * float(market["de_paso"]["factor"])
+	return { "vecinos": near, "de_paso": far, "parte_de_paso": far / maxf(near + far, 0.001) }
+
+
+func _add_group(size: int, people: Array) -> void:
+	var g := CustomerGroup.new()
+	g.id = _next_group_id
+	_next_group_id += 1
+	g.size = size
+	if not people.is_empty():
+		g.people.assign(people)
+		g.patience_factor = g.factor("paciencia") * rng.randf_range(0.85, 1.15)
+	else:
+		g.patience_factor = rng.randf_range(0.7, 1.3)
+	for m in g.size:
+		var member := Mover.new(layout.spawn_cell, Mover.BASE_SPEED * rng.randf_range(0.8, 1.0))
+		member.jitter = Vector2(rng.randf_range(-0.25, 0.25), rng.randf_range(-0.25, 0.25))
+		g.members.append(member)
+	_give_personality(g)
+	groups.append(g)
 
 
 ## Algunos grupos son especiales: habituales, críticos, cumpleaños, familias con niños.
@@ -2090,12 +2296,14 @@ func _close_day() -> void:
 	finances.spend("personal", wages)
 	for k in fixed_costs:
 		finances.spend(k, float(fixed_costs[k]))
+	_plan_inspection()
 	var report := finances.close_day()
 	var served: int = day_stats["grupos_servidos"]
 	report.merge(day_stats)
 	report["dia"] = int(minutes) / MINUTES_PER_DAY
 	report["satisfaccion_media"] = day_stats["satisfaccion_total"] / served if served > 0 else 0.0
 	report["reputacion"] = average_stars()
+	report["dia_semana"] = Calendar.long_text(report["dia"] - 1)
 	_reset_day_stats()
 	day_closed.emit(report)
 
@@ -2112,6 +2320,7 @@ func _reset_day_stats() -> void:
 		"platos_tirados": 0,
 		"invitaciones": 0.0,
 		"sin_banos": 0,
+		"incidencias": [],
 	}
 
 

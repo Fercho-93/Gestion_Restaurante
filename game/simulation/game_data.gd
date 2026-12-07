@@ -73,15 +73,18 @@ func sim_data(barrio_id: String = "", local_id: String = "") -> Dictionary:
 		begin["personal"] = _basic_crew(begin["personal"])
 		data["start"] = begin
 		data["local_comprado"] = { "id": local_id, "nombre": local["nombre"], "precio": price,
-				"tasas_dia": roundf(price / TAX_DIVISOR) }
+				"tasas_dia": roundf(price / TAX_DIVISOR), "calle": local.get("calle", ""),
+				"visibilidad": float(local.get("visibilidad", 1.0)) }
 	return data
 
 
-## Lo que cuesta un local en un barrio: el precio base por lo caro que sea el suelo allí.
+## Lo que cuesta un local en un barrio: el precio base por lo caro que sea el suelo allí
+## y por lo bien situado que esté (en una calle principal o una esquina se paga más).
 func local_price(local_id: String, barrio_id: String) -> int:
 	var base := float(locales[local_id]["precio"])
 	var factor := float(barrios[barrio_id]["alquiler_dia"]) / 100.0 if barrios.has(barrio_id) else 1.0
-	return roundi(base * factor / 500.0) * 500
+	var location := 0.7 + 0.3 * float(locales[local_id].get("visibilidad", 1.0))
+	return roundi(base * factor * location / 500.0) * 500
 
 
 ## El camarero y el cocinero más baratos de la plantilla.
@@ -112,6 +115,20 @@ func validate() -> Array[String]:
 		for profile_id in barrios[barrio_id]["poblacion"]:
 			if not perfiles.has(profile_id):
 				errors.append("Barrio '%s' tiene un perfil desconocido '%s'" % [barrio_id, profile_id])
+		var b: Dictionary = barrios[barrio_id]
+		for r in b.get("competencia", []):
+			for profile_id in r.get("publico", []):
+				if not perfiles.has(profile_id):
+					errors.append("Rival '%s' de '%s' se dirige a un perfil desconocido '%s'" % [r["nombre"], barrio_id, profile_id])
+		for profile_id in b.get("de_paso", {}).get("perfiles", {}):
+			if not perfiles.has(profile_id):
+				errors.append("Barrio '%s' recibe gente de paso de un perfil desconocido '%s'" % [barrio_id, profile_id])
+		var week: Dictionary = b.get("semana", {})
+		for meal in week:
+			if (week[meal] as Array).size() != 7:
+				errors.append("Barrio '%s': la semana de '%s' debe tener 7 días" % [barrio_id, meal])
+		if b.has("meses") and (b["meses"] as Array).size() != 12:
+			errors.append("Barrio '%s': 'meses' debe tener 12 valores" % barrio_id)
 	for profile_id in perfiles:
 		for trait_id in perfiles[profile_id]["rasgos"]:
 			if not rasgos.has(trait_id):

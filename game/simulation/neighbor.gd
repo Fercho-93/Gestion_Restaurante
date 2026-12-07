@@ -22,6 +22,8 @@ var last_satisfaction := -1.0
 var last_visit_day := -100
 ## Lo que recuerda de sus visitas, de la más reciente a la más antigua (frases cortas).
 var memories: Array[String] = []
+## Gente de fuera del barrio (viene de paso: no se guarda en la población ni vuelve).
+var de_paso := false
 
 
 ## Multiplicador combinado de perfil y rasgos para un efecto (paciencia, propina...).

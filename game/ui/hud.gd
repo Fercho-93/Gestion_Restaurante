@@ -82,7 +82,7 @@ func _process(_delta: float) -> void:
 		follow_manager()
 	if _follow_manager:
 		info_label.text = "Gestor: " + sim.manager.describe()
-	time_label.text = Game.clock.get_time_text()
+	time_label.text = "%s · %02d:%02d" % [Calendar.short_text(Game.clock.get_day() - 1), Game.clock.get_hour(), Game.clock.get_minute()]
 	money_label.text = "%s €" % format_money(sim.finances.money)
 	rating_label.text = "Reputación %.1f/5" % sim.average_stars()
 	var status := "Abierto" if sim.is_open_for_new_customers() else "Cerrado"

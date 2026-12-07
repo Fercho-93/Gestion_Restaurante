@@ -8,6 +8,7 @@ signal closed
 ## Módulos: id -> [título, descripción mientras no esté hecho]
 const MODULES := {
 	"resumen": ["Resumen", ""],
+	"barrio": ["Barrio y horario", ""],
 	"carta": ["Carta y precios", "Activar y quitar platos, cambiar precios y ver el coste y el margen de cada plato."],
 	"personal": ["Personal", "Ver a tus empleados, contratar entre candidatos, despedir y ajustar sueldos."],
 	"pedidos": ["Pedidos y almacén", "Ver el stock y hacer pedidos a los proveedores."],
@@ -108,6 +109,8 @@ func _show(id: String) -> void:
 		_summary()
 	elif id == "personal":
 		_staff_module()
+	elif id == "barrio":
+		_district_module()
 	else:
 		_line(MODULES[id][1], 28, Color("cfd8dc"))
 		_line("Próximamente.", 28, Color("ffd54f"))
@@ -128,6 +131,95 @@ func _staff_module() -> void:
 		_line("Hoy no hay nadie. Mañana habrá candidatos nuevos.", 24, Color("90a4ae"))
 	for i in sim.candidates.size():
 		_content.add_child(_candidate_row(i))
+
+
+## Barrio y horario: hasta qué hora abres, la normativa, los rivales, de dónde viene la
+## clientela y cómo pinta la semana.
+func _district_module() -> void:
+	var sim := Game.sim
+	if sim.barrio.is_empty():
+		_line("Esta partida no tiene barrio.", 26, Color("90a4ae"))
+		return
+	var rules := sim.rules
+	_line("Horario", 30, Color("b0bec5"))
+	_line("Abres a las %02d:00. Última entrada:" % sim.opening_hour, 24, Color("cfd8dc"))
+	var hours := HBoxContainer.new()
+	hours.add_theme_constant_override("separation", 12)
+	for h in RestaurantSim.CLOSING_OPTIONS:
+		var b := Button.new()
+		b.text = "%02d:00" % (h % 24)
+		b.toggle_mode = true
+		b.button_pressed = h == sim.last_entry_hour
+		b.custom_minimum_size = Vector2(150, 64)
+		b.add_theme_font_size_override("font_size", 26)
+		if h > sim.legal_last_entry:
+			b.add_theme_color_override("font_color", Color("ffb74d"))
+		b.pressed.connect(func():
+			sim.set_last_entry(h)
+			_show("barrio"))
+		hours.add_child(b)
+	_content.add_child(hours)
+	_line("Licencia: %s" % rules.get("texto", ""), 24, Color("cfd8dc"))
+	if sim.last_entry_hour > sim.legal_last_entry:
+		_line("Abres más tarde de lo que permite la licencia: si pasa un inspector, te multará.", 24, Color("ffb74d"))
+	var quiet := sim.silence_hour()
+	_line("Silencio desde las %02d:00: el ruido de los clientes a partir de esa hora puede acabar en quejas. Multas de %d €." % [quiet % 24, int(rules.get("multa", 0))], 24, Color("cfd8dc"))
+	if sim.noise_strikes > 0:
+		_line("Quejas recientes por ruido: %d" % sim.noise_strikes, 24, Color("ffb74d"))
+	var problems := sim.inspection_problems()
+	if not problems.is_empty():
+		_line("Si hoy viniera un inspector vería: %s." % ", ".join(problems).to_lower(), 24, Color("ffb74d"))
+
+	_line("Competencia", 30, Color("b0bec5"))
+	for r in sim.competition.rivals:
+		_line("   %s · %s · precios %s · %.1f★" % [r["nombre"], r["tipo"], _price_word(float(r["precio"])), float(r["nota"])], 24)
+	var mix := sim.clientele_mix()
+	_line("Tú: %.1f★ y precios %s. Te eligen un %d %% de los vecinos que salen a comer." % [
+			sim.average_stars(), _price_word(sim.menu_price_ratio()), roundi(float(sim.market["vecinos"]["share"]) * 100.0)], 24, Color("cfd8dc"))
+
+	_line("Clientela", 30, Color("b0bec5"))
+	var place := "Local en %s" % sim.property_local.get("calle", "").to_lower() if not sim.property_local.is_empty() else "Tu local"
+	_line("%s · visibilidad %d %% · %s." % [place, roundi(sim.visibility * 100.0), sim.barrio.get("transporte", {}).get("texto", "")], 24, Color("cfd8dc"))
+	_line("Más o menos %d de cada 10 clientes vienen de fuera del barrio: no repiten, pero su opinión cuenta para la reputación." % roundi(float(mix["parte_de_paso"]) * 10.0), 24, Color("cfd8dc"))
+
+	_line("Próximos días", 30, Color("b0bec5"))
+	var normal := 0.0
+	for h in sim.demand.groups_per_hour:
+		normal += sim.demand.groups_per_hour[h]
+	for i in 7:
+		var d := sim.day() + i
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 16)
+		var name_label := _label(Calendar.short_text(d) + (" (hoy)" if i == 0 else ""), 24, Color.WHITE)
+		name_label.custom_minimum_size = Vector2(230, 0)
+		row.add_child(name_label)
+		var bar := ProgressBar.new()
+		bar.max_value = 1.6
+		bar.value = sim.demand.day_total(d) / maxf(normal, 0.001)
+		bar.show_percentage = false
+		bar.custom_minimum_size = Vector2(360, 26)
+		bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		row.add_child(bar)
+		row.add_child(_label(_demand_word(bar.value), 24, Color("cfd8dc")))
+		_content.add_child(row)
+
+
+static func _price_word(ratio: float) -> String:
+	if ratio < 0.85:
+		return "bajos"
+	if ratio > 1.15:
+		return "altos"
+	return "normales"
+
+
+static func _demand_word(ratio: float) -> String:
+	if ratio < 0.5:
+		return "Muy flojo"
+	if ratio < 0.85:
+		return "Flojo"
+	if ratio < 1.15:
+		return "Normal"
+	return "Fuerte" if ratio < 1.4 else "Muy fuerte"
 
 
 func _panel_row() -> HBoxContainer:

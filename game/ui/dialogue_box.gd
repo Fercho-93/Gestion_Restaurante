@@ -406,6 +406,8 @@ func _chip_list() -> Array:
 		var who: Neighbor = e.person(target.get("member", 0))
 		if who != null:
 			list.append([who.profile["nombre"], Color("d1d9ff")])
+			if who.de_paso:
+				list.append(["De paso", Color("ffe0b2")])
 		var state: String = e.state_name()
 		if CustomerGroup.PATIENCE.has(e.state):
 			state += " · %d min" % int(e.state_time)

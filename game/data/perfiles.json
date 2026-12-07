@@ -61,5 +61,12 @@
 		"valor_ambiente": 1.6, "propina": 1.0, "estancia": 1.4,
 		"rasgos": { "sociable": 0.5, "tranquilo": 0.3, "ruidoso": 0.15, "goloso": 0.2 },
 		"gustos": ["ensalada_mixta", "macarrones_queso", "paella_marisco"]
+	},
+	{
+		"id": "turista", "nombre": "Turista",
+		"presupuesto": [14, 28], "paciencia": 1.0, "sensibilidad_precio": 0.9, "exigencia": 1.0,
+		"valor_ambiente": 1.3, "propina": 0.7, "estancia": 1.15,
+		"rasgos": { "sociable": 0.4, "goloso": 0.3, "impaciente": 0.15 },
+		"gustos": ["paella_marisco", "tortilla_patatas", "flan"]
 	}
 ]
