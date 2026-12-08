@@ -300,8 +300,19 @@ Al comprar un local no hay plantilla. Tú cocinas (tarea «cocinar»: vas al fog
 #### Cocinar tú: preparar, fuego, recoger
 Cada plato que cocina el gestor pasa por tres pasos. **Preparar** (≈15 % del tiempo del plato, con él delante en el fogón; si repite el mismo plato seguido va un 40 % más rápido). **Al fuego**: se hace solo en el fogón/horno/plancha, y mientras tanto puede atender otra cosa; caben tantos platos a la vez como su habilidad y el equipo permitan. **Recoger**: al terminar el plato espera; si el gestor pasa a menos de 2 casillas lo saca, y con un plato listo deja lo que va a hacer (salvo servir o cobrar) y vuelve. Tras 4 min el plato empieza a pasarse (−3 de calidad por minuto) y a los 14 min se quema: se tira, se gastan de nuevo los ingredientes y hay que repetirlo. Los cocineros contratados no tienen estos pasos: son profesionales y están siempre pendientes.
 
+### Ordenador del despacho (interfaz)
+Siete secciones en el orden en que se necesitan, con atajo de teclado (1-7) y Esc para levantarse: **Resumen**, **Carta y precios**, **Despensa y pedidos**, **Horario**, **Personal**, **Barrio** y **Finanzas**.
+- **Resumen**: cifras grandes (caja, balance de hoy, reputación, clientes) y una lista **«Qué hacer ahora»** (urgente / aviso / info) con un botón que lleva a resolver cada cosa: hacer la carta, pedir a proveedores (se pide desde ahí mismo), poner mesas o comprar equipo de cocina (abre Construir en la pestaña correcta), revisar el horario o la licencia, descansar, contratar.
+- **Avisos en las pestañas**: un número rojo (urgente) o naranja (aviso) en cada sección con algo pendiente.
+- Todo va en tarjetas con columnas con título, botones − / + grandes y estados de color (Listo, Falta horno, Sin ingredientes). Cada acción deja un mensaje abajo («Pedido hecho: llega mañana a las 11:00»).
+- **Carta**: precio frente al normal del barrio, coste, margen en € y %, estado de cada plato; platos para añadir con lo que necesitan; equipo de cocina con botón para comprarlo.
+- **Despensa**: el pedido arriba con su coste y cuándo llega; «raciones por plato» para recalcular toda la lista de la compra de golpe; barras de existencias por ingrediente y para qué platos sirve.
+- **Horario**: día a día con interruptor y horas, gente esperada, y horarios rápidos (mediodía, comidas y cenas, todo el día).
+- **Finanzas**: entradas y salidas de hoy por categoría, gastos fijos diarios e historial de los últimos días.
+- El tiempo sigue corriendo (lo dice la cabecera) y hay botón de pausa; las secciones que cambian solas se refrescan cada segundo sin perder la posición.
+
 ### 5.4.2 Planificador semanal
-Módulo «Planificador» del ordenador: por cada día de la semana, abierto/cerrado, hora de apertura, hora de cierre (mín. 8 h, máx. 20 h) y última entrada, con una estimación de afluencia por día. Los días cerrados no entra nadie ni hay inspecciones, pero se pagan alquiler y nóminas.
+Módulo «Horario» del ordenador: por cada día de la semana, abierto/cerrado, hora de apertura, hora de cierre (mín. 8 h, máx. 20 h) y última entrada, con una estimación de afluencia por día. Los días cerrados no entra nadie ni hay inspecciones, pero se pagan alquiler y nóminas.
 
 ### 5.5 Proveedores e inventario
 - Varios proveedores por categoría: precio, calidad, fiabilidad, plazo de entrega,
@@ -312,7 +323,7 @@ Módulo «Planificador» del ordenador: por cada día de la semana, abierto/cerr
 - Pedido manual o automático por stock mínimo.
 
 ### 5.5.1 Pedidos manuales
-Sin rol Compras los pedidos son manuales («Pedidos y cocina»): fijas el stock objetivo por ingrediente y pides; llega a las 11:00 del día siguiente. A las 10:00 hay un aviso si falta stock.
+Sin rol Compras los pedidos son manuales («Despensa y pedidos»): fijas el stock objetivo por ingrediente y pides; llega a las 11:00 del día siguiente. A las 10:00 hay un aviso si falta stock.
 
 ### 5.6 Carta y cocina
 - Tipos de cocina: mediterránea, italiana, japonesa, mexicana, hamburguesería,
@@ -325,7 +336,7 @@ Sin rol Compras los pedidos son manuales («Pedidos y cocina»): fijas el stock 
 - Alérgenos, menú del día, platos de temporada.
 
 ### 5.6.0 La carta la haces tú
-Al empezar no hay carta ni existencias (despensa a cero). En «Carta y precios» añades o quitas platos y ajustas precios (se ve coste, margen y qué falta: equipo o ingredientes). Cada plato que añades mete sus ingredientes en la lista de la compra de «Pedidos y cocina» (≈20 raciones); al quitarlo, salen los que ningún otro plato usa. Las bebidas de la barra se piden siempre. Sin ningún plato en la carta no se puede abrir.
+Al empezar no hay carta ni existencias (despensa a cero). En «Carta y precios» añades o quitas platos y ajustas precios (se ve coste, margen y qué falta: equipo o ingredientes). Cada plato que añades mete sus ingredientes en la lista de la compra de «Despensa y pedidos» (≈20 raciones); al quitarlo, salen los que ningún otro plato usa. Las bebidas de la barra se piden siempre. Sin ningún plato en la carta no se puede abrir.
 
 ### 5.6.1 Muebles y electrodomésticos de cocina
 La zona Cocina es equipable (pestaña «Cocina» en construcción): fogón, horno, plancha, nevera, mesa de acero, fregadero, lavavajillas y campana. Cada receta exige equipo (tortilla/paella: fuego; pollo: horno; entrecot: plancha; flan: nevera; macarrones: fuego+horno); sin él, el plato no se cocina. Fogones/hornos aumentan la capacidad simultánea, la mesa acelera, fregadero/lavavajillas/campana mejoran la limpieza.

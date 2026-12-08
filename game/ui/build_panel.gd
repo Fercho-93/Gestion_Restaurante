@@ -119,6 +119,11 @@ func covers(screen_pos: Vector2) -> bool:
 	return visible and (_bottom.get_global_rect().has_point(screen_pos) or _actions.get_global_rect().has_point(screen_pos))
 
 
+## Abre una pestaña del catálogo (por ejemplo, desde el ordenador del despacho).
+func show_tab(tab: String) -> void:
+	_show_tab(tab)
+
+
 func _show_tab(tab: String) -> void:
 	_tab = tab
 	for t in _tab_buttons:

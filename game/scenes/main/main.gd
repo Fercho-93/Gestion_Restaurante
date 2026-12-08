@@ -26,6 +26,10 @@ func _ready() -> void:
 	hud.setup_build(build)
 	hud.build_button.pressed.connect(_enter_build)
 	hud.build_panel.done.connect(build.exit)
+	# Desde el ordenador se puede ir directo a comprar algo (mesas, equipo de cocina...).
+	hud.computer.build_requested.connect(func(tab: String):
+		_enter_build()
+		hud.build_panel.show_tab(tab))
 
 
 ## Luz del día: sol, cielo, cristales y lámparas cambian con la hora.

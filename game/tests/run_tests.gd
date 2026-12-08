@@ -1218,6 +1218,14 @@ func test_supplier_orders() -> void:
 	sim.add_dish("pollo_asado")
 	targets = sim.stock_targets.duplicate()
 	check(not is_same(targets, sim.stock_targets), "el stock objetivo es de cada partida")
+	# Raciones: se recalcula la lista de la compra de toda la carta.
+	check(sim.needs_order(), "sin existencias hace falta pedir")
+	var eggs := float(sim.stock_targets["huevo"])
+	sim.set_portions(40)
+	check(sim.portions == 40 and float(sim.stock_targets["huevo"]) > eggs * 1.5, "con más raciones se compra más (%.0f -> %.0f huevos)" % [eggs, sim.stock_targets["huevo"]])
+	sim.set_portions(1)
+	check(sim.portions == 5, "hay un mínimo de raciones")
+	sim.set_portions(20)
 	sim.set_dish_price("flan", 5.2)
 	check(is_equal_approx(sim.menu["flan"], 5.0), "el precio se ajusta a medios euros")
 	check(sim.order_cost() > 100.0, "pedir cuesta dinero (%.0f €)" % sim.order_cost())
@@ -1234,6 +1242,7 @@ func test_supplier_orders() -> void:
 	while sim.minutes < 24 * 60 + 11 * 60 + 5:
 		sim.update(0.25)
 	check(sim.inventory.amount("patata") >= 4.0 and not sim.order_placed, "el pedido llega y hay que repetirlo")
+	check(sim.history.size() == 1 and sim.history[0].has("beneficio") and sim.history[0]["gastos"] > 0.0, "cada día cerrado queda en el historial")
 	check(sim.finances.expenses.get("materia_prima", 0.0) >= cost * 0.99 or sim.finances.money < money, "y se paga")
 	# Anular un pedido.
 	sim.place_order()

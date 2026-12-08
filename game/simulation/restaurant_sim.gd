@@ -130,6 +130,11 @@ var _warned_no_drinks := false
 var _next_staff_id := 100
 var _hiring_rng := RandomNumberGenerator.new()
 var stock_targets: Dictionary
+## Raciones de cada plato de la carta para las que se compra en cada pedido.
+var portions := DEFAULT_PORTIONS
+## Resumen de los últimos días (el más reciente al final): {dia, ingresos, gastos,
+## beneficio, clientes, reputacion}.
+var history: Array[Dictionary] = []
 var rng := RandomNumberGenerator.new()
 ## Reloj absoluto en minutos de juego.
 var minutes := 0.0
@@ -2540,7 +2545,7 @@ func add_dish(recipe_id: String, price: float = -1.0) -> String:
 	var parts: Dictionary = recipes[recipe_id]["ingredientes"]
 	for ingredient_id in parts:
 		if not stock_targets.has(ingredient_id):
-			stock_targets[ingredient_id] = _suggested_target(ingredient_id, float(parts[ingredient_id]) * DEFAULT_PORTIONS)
+			stock_targets[ingredient_id] = _suggested_target(ingredient_id, float(parts[ingredient_id]) * portions)
 	return ""
 
 
@@ -2597,6 +2602,25 @@ func _suggested_target(ingredient_id: String, amount: float) -> float:
 	return maxf(step, ceilf(amount / step) * step)
 
 
+## Cambia para cuántas raciones de cada plato se compra y recalcula la lista de la compra
+## de los ingredientes de la carta (las bebidas no cambian).
+func set_portions(amount: int) -> void:
+	portions = clampi(amount, 5, 200)
+	var needed := {}
+	for recipe_id in menu:
+		var parts: Dictionary = recipes[recipe_id]["ingredientes"]
+		for ingredient_id in parts:
+			needed[ingredient_id] = float(needed.get(ingredient_id, 0.0)) + float(parts[ingredient_id]) * portions
+	for ingredient_id in needed:
+		stock_targets[ingredient_id] = _suggested_target(ingredient_id, needed[ingredient_id])
+
+
+## ¿Hace falta pedir? (los pedidos son manuales, no está hecho y falta género)
+func needs_order() -> bool:
+	return not ordering_automatic() and not order_placed and not menu.is_empty() \
+			and (_stock_is_low() or not dishes_without_stock().is_empty())
+
+
 ## Cantidad que se quiere tener de un ingrediente tras cada pedido.
 func set_stock_target(ingredient_id: String, amount: float) -> void:
 	if stock_targets.has(ingredient_id):
@@ -2648,6 +2672,10 @@ func _close_day() -> void:
 	report["satisfaccion_media"] = day_stats["satisfaccion_total"] / served if served > 0 else 0.0
 	report["reputacion"] = average_stars()
 	report["dia_semana"] = Calendar.long_text(report["dia"] - 1)
+	history.append({ "dia": report["dia"], "ingresos": finances.total(report["ingresos"]), "gastos": finances.total(report["gastos"]),
+			"beneficio": report["beneficio"], "clientes": report.get("clientes_servidos", 0), "reputacion": report["reputacion"] })
+	if history.size() > 30:
+		history.pop_front()
 	_reset_day_stats()
 	day_closed.emit(report)
 
