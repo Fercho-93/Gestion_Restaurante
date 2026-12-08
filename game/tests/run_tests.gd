@@ -915,7 +915,9 @@ func test_visitors_and_visibility() -> void:
 	data.load_all()
 	check(data.local_price("alargado", "alternativo") > data.local_price("pequeno", "alternativo"), "los locales en calle principal cuestan más")
 	var hidden := RestaurantSim.new(data.sim_data("alternativo", "mediano"), 11 * 60, 8)
+	stock_pantry(hidden)
 	var corner := RestaurantSim.new(data.sim_data("alternativo", "amplio"), 11 * 60, 8)
+	stock_pantry(corner)
 	check(corner.visibility > hidden.visibility, "la esquina se ve más que la bocacalle")
 	check(corner.visitor_rate() > hidden.visitor_rate() * 1.3, "y atrae más gente de fuera")
 	var rich := RestaurantSim.new(data.sim_data("acomodado"), 11 * 60, 8)
@@ -1016,6 +1018,7 @@ func test_kitchen_equipment() -> void:
 	var data = load("res://simulation/game_data.gd").new()
 	data.load_all()
 	var sim := RestaurantSim.new(data.sim_data("universitario", "salon"), 11 * 60, 4)
+	stock_pantry(sim)
 	var catalog: Dictionary = data.muebles
 	data.free()
 	var layout := sim.layout
@@ -1083,6 +1086,7 @@ func test_manager_does_everything() -> void:
 	var data = load("res://simulation/game_data.gd").new()
 	data.load_all()
 	var sim := RestaurantSim.new(data.sim_data("universitario", "mediano"), 11 * 60, 23)
+	stock_pantry(sim)
 	data.free()
 	check(sim.staff.is_empty() and sim.cooks().is_empty() and sim.waiters().is_empty(), "no hay nadie contratado")
 	sim.free_build = true
@@ -1140,11 +1144,21 @@ func test_supplier_orders() -> void:
 	check(not sim.ordering_automatic() and not sim.order_placed, "al empezar, los pedidos los haces tú")
 	var announcements: Array[String] = []
 	sim.announcement.connect(func(text: String, _c: Vector2i): announcements.append(text))
+	check(sim.menu.is_empty() and sim.inventory.stock.is_empty(), "al empezar no hay carta ni existencias")
+	check(not sim.is_open_for_new_customers(), "sin carta no se puede abrir")
+	for id in ["tortilla_patatas", "pollo_asado", "macarrones_queso", "flan", "ensalada_mixta"]:
+		check(sim.add_dish(id) == "", "se añade '%s' a la carta" % id)
+	check(sim.add_dish("flan") != "", "no se añade dos veces")
+	check(sim.stock_targets.has("huevo") and sim.stock_targets.has("pollo") and not sim.stock_targets.has("ternera"), "solo se compra lo que usan los platos")
 	var targets := sim.stock_targets.duplicate()
+	check(sim.order_cost() > 100.0 and sim.dishes_without_stock().size() == 5, "sin existencias no se puede cocinar nada")
+	sim.remove_dish("pollo_asado")
+	check(not sim.stock_targets.has("pollo") and sim.stock_targets.has("patata"), "al quitar un plato se dejan de pedir sus ingredientes exclusivos")
+	sim.add_dish("pollo_asado")
+	targets = sim.stock_targets.duplicate()
 	check(not is_same(targets, sim.stock_targets), "el stock objetivo es de cada partida")
-	# Se gasta el stock del primer pedido y se llega a las 11:00 sin pedir: no llega nada.
-	for id in sim.inventory.stock:
-		sim.inventory.stock[id] = 0.0
+	sim.set_dish_price("flan", 5.2)
+	check(is_equal_approx(sim.menu["flan"], 5.0), "el precio se ajusta a medios euros")
 	check(sim.order_cost() > 100.0, "pedir cuesta dinero (%.0f €)" % sim.order_cost())
 	while sim.minutes < 11 * 60 + 5:
 		sim.update(0.25)
@@ -1158,7 +1172,7 @@ func test_supplier_orders() -> void:
 	var cost := sim.order_cost()
 	while sim.minutes < 24 * 60 + 11 * 60 + 5:
 		sim.update(0.25)
-	check(sim.inventory.amount("patata") > 5.0 and not sim.order_placed, "el pedido llega y hay que repetirlo")
+	check(sim.inventory.amount("patata") >= 4.0 and not sim.order_placed, "el pedido llega y hay que repetirlo")
 	check(sim.finances.expenses.get("materia_prima", 0.0) >= cost * 0.99 or sim.finances.money < money, "y se paga")
 	# Anular un pedido.
 	sim.place_order()
@@ -1166,7 +1180,7 @@ func test_supplier_orders() -> void:
 	check(not sim.order_placed, "se puede anular")
 	# Cambiar lo que se quiere tener.
 	sim.set_stock_target("patata", 20.0)
-	check(is_equal_approx(sim.stock_targets["patata"], 20.0) and is_equal_approx(targets["patata"], 12.0), "se cambia el objetivo sin tocar el de fábrica")
+	check(is_equal_approx(sim.stock_targets["patata"], 20.0) and not is_equal_approx(targets["patata"], 20.0), "se cambia el objetivo sin tocar el de fábrica")
 	# Alguien en Compras hace los pedidos solo y consigue descuento.
 	var base_cost := sim.order_cost()
 	sim.finances.money = 50000.0
@@ -1181,7 +1195,7 @@ func test_supplier_orders() -> void:
 	var day_before: int = sim.day()
 	while sim.day() == day_before or sim.hour() < 12:
 		sim.update(0.25)
-	check(sim.inventory.amount("patata") > 5.0, "sin hacer nada, llega el pedido del día")
+	check(sim.inventory.amount("patata") >= 4.0, "sin hacer nada, llega el pedido del día")
 	check(StaffMember.ROLES.has("compras") and buyer.aptitude("compras") > 0.0, "Compras es un rol más del personal")
 
 
@@ -1401,6 +1415,12 @@ func test_buying_a_local() -> void:
 		check(placed >= 2, "%s: caben mesas (%d)" % [local_id, placed])
 		check(sim.layout.accessibility_problem() == "", "%s: amueblado sigue siendo accesible" % local_id)
 		sim.free_build = false
+		# La carta la hace el gestor y compra lo que piden sus platos.
+		check(sim.menu.is_empty() and sim.inventory.stock.is_empty(), "%s: sin carta ni existencias" % local_id)
+		for recipe_id in ["ensalada_mixta", "tortilla_patatas", "flan"]:
+			sim.add_dish(recipe_id)
+		sim.stock_targets["bebidas"] = 40
+		sim.place_order()
 		# Sin personal, el gestor lo hace todo.
 		sim.set_manager_covering("todo")
 		for i in range(12 * 60 * 4):
@@ -1472,6 +1492,17 @@ func test_floors_and_walls() -> void:
 
 
 ## El camarero y el cocinero con los que antes empezaba la partida (ahora se empieza sin nadie).
+## Carta completa y despensa llena, con pedidos automáticos (para probar otras cosas).
+func stock_pantry(sim: RestaurantSim) -> void:
+	for recipe_id in sim.recipes:
+		sim.add_dish(recipe_id)
+	sim.stock_targets["bebidas"] = 40
+	for id in sim.stock_targets:
+		sim.stock_targets[id] = float(sim.stock_targets[id]) * 3.0
+	sim.automatic_orders = true
+	sim.inventory.restock_to(sim.stock_targets, sim.ingredients)
+
+
 func give_starting_crew(sim: RestaurantSim) -> void:
 	for d in [{ "nombre": "Marcos", "puesto": "camarero", "velocidad": 50, "trato": 55, "salario_dia": 65 },
 			{ "nombre": "Pedro", "puesto": "cocinero", "habilidad": 50, "velocidad": 55, "salario_dia": 75 }]:
@@ -1484,6 +1515,7 @@ func _equipped_local(with_wc: bool, seed_value: int, bartender := true) -> Resta
 	var data = load("res://simulation/game_data.gd").new()
 	data.load_all()
 	var sim := RestaurantSim.new(data.sim_data("universitario", "mediano"), 11 * 60, seed_value)
+	stock_pantry(sim)
 	data.free()
 	sim.free_build = true
 	check(sim.create_room("ropero", Vector2i(0, 3), Vector2i(0, 4)) == "", "se crea el ropero")
@@ -1684,6 +1716,7 @@ func test_inner_walls() -> void:
 	var data = load("res://simulation/game_data.gd").new()
 	data.load_all()
 	var sim := RestaurantSim.new(data.sim_data("universitario", "mediano"), 11 * 60, 9)
+	stock_pantry(sim)
 	data.free()
 	var layout := sim.layout
 	var money := sim.finances.money
@@ -1725,6 +1758,7 @@ func test_inner_walls() -> void:
 	var data2 = load("res://simulation/game_data.gd").new()
 	data2.load_all()
 	var walled := RestaurantSim.new(data2.sim_data("universitario", "mediano"), 11 * 60, 7)
+	stock_pantry(walled)
 	data2.free()
 	walled.free_build = true
 	walled.create_room("aseos", Vector2i(0, 0), Vector2i(1, 1))
@@ -1772,7 +1806,7 @@ func test_bathroom_capacity_and_cleaning() -> void:
 			seen_cleaning = true
 	check(most <= 1, "con un puesto solo entra uno a la vez (%d)" % most)
 	check(max_dirt >= 1, "los baños se ensucian con el uso (%d)" % max_dirt)
-	check(seen_cleaning, "sin personal de limpieza, la sala limpia los baños")
+	check(seen_cleaning, "sin personal de limpieza, la sala limpia los baños (sucio máx. %d, grupos %d)" % [max_dirt, sim.day_stats.get("clientes_servidos", -1)])
 	# Con dos inodoros caben dos.
 	var big := _equipped_local(true, 5, false)
 	big.free_build = true
@@ -1817,6 +1851,7 @@ func test_room_tools() -> void:
 	var data = load("res://simulation/game_data.gd").new()
 	data.load_all()
 	var sim := RestaurantSim.new(data.sim_data("universitario", "amplio"), 11 * 60, 4)
+	stock_pantry(sim)
 	data.free()
 	var layout := sim.layout
 	var all := { "paredes": true, "equipo": true, "suelo": true }

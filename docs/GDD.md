@@ -321,6 +321,9 @@ Sin rol Compras los pedidos son manuales («Pedidos y cocina»): fijas el stock 
 - Popularidad de cada plato (ingeniería de menú: estrellas, caballos, puzzles, perros).
 - Alérgenos, menú del día, platos de temporada.
 
+### 5.6.0 La carta la haces tú
+Al empezar no hay carta ni existencias (despensa a cero). En «Carta y precios» añades o quitas platos y ajustas precios (se ve coste, margen y qué falta: equipo o ingredientes). Cada plato que añades mete sus ingredientes en la lista de la compra de «Pedidos y cocina» (≈20 raciones); al quitarlo, salen los que ningún otro plato usa. Las bebidas de la barra se piden siempre. Sin ningún plato en la carta no se puede abrir.
+
 ### 5.6.1 Muebles y electrodomésticos de cocina
 La zona Cocina es equipable (pestaña «Cocina» en construcción): fogón, horno, plancha, nevera, mesa de acero, fregadero, lavavajillas y campana. Cada receta exige equipo (tortilla/paella: fuego; pollo: horno; entrecot: plancha; flan: nevera; macarrones: fuego+horno); sin él, el plato no se cocina. Fogones/hornos aumentan la capacidad simultánea, la mesa acelera, fregadero/lavavajillas/campana mejoran la limpieza.
 

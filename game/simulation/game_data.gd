@@ -72,6 +72,9 @@ func sim_data(barrio_id: String = "", local_id: String = "") -> Dictionary:
 		begin["dinero_inicial"] = NEW_GAME_MONEY - price
 		# Al empezar no hay nadie contratado: el gestor lo hace todo, también los pedidos.
 		begin["personal"] = []
+		# Ni carta ni existencias: el gestor elige sus platos y compra lo que necesitan.
+		begin["carta"] = []
+		begin["stock_objetivo"] = { "bebidas": 0 }
 		data["start"] = begin
 		data["pedidos_manuales"] = true
 		data["local_comprado"] = { "id": local_id, "nombre": local["nombre"], "precio": price,

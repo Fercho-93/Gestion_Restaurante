@@ -10,7 +10,7 @@ const MODULES := {
 	"resumen": ["Resumen", ""],
 	"planificador": ["Planificador", ""],
 	"barrio": ["Barrio y normativa", ""],
-	"carta": ["Carta y precios", "Activar y quitar platos, cambiar precios y ver el coste y el margen de cada plato."],
+	"carta": ["Carta y precios", ""],
 	"personal": ["Personal", "Ver a tus empleados, contratar entre candidatos, despedir y ajustar sueldos."],
 	"pedidos": ["Pedidos y cocina", ""],
 	"finanzas": ["Finanzas", "Cuentas de resultados, préstamos e historial del restaurante."],
@@ -114,6 +114,8 @@ func _show(id: String) -> void:
 		_district_module()
 	elif id == "planificador":
 		_planner_module()
+	elif id == "carta":
+		_menu_module()
 	elif id == "pedidos":
 		_orders_module()
 	else:
@@ -302,6 +304,57 @@ func _hour_stepper(caption: String, value: int, wd: int, kind: String, enabled: 
 	return box
 
 
+## La carta: qué platos ofreces y a qué precio. Lo que pones decide qué ingredientes compras.
+func _menu_module() -> void:
+	var sim := Game.sim
+	_line("Elige qué ofreces. Cada plato necesita sus ingredientes (los pides en «Pedidos y cocina») y su equipo en la cocina. Sin ningún plato en la carta no se puede abrir.", 24, Color("cfd8dc"))
+	if sim.menu.is_empty():
+		_line("La carta está vacía.", 24, Color("ffb74d"))
+	for id in sim.recipes:
+		var recipe: Dictionary = sim.recipes[id]
+		var on := sim.menu.has(id)
+		var cost := RecipeCosting.cost(recipe, sim.ingredients)
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 8)
+		row.add_child(_fixed_label(recipe["nombre"], 24, Color.WHITE if on else Color("90a4ae"), 330))
+		row.add_child(_fixed_label("coste %.2f €" % cost, 20, Color("90a4ae"), 130))
+		if on:
+			var price: float = sim.menu[id]
+			for delta in [-1, 1]:
+				var b := Button.new()
+				b.text = "−" if delta < 0 else "+"
+				b.custom_minimum_size = Vector2(48, 48)
+				b.add_theme_font_size_override("font_size", 26)
+				b.pressed.connect(func():
+					sim.set_dish_price(id, price + delta * 0.5)
+					_show("carta"))
+				row.add_child(b)
+				if delta < 0:
+					row.add_child(_fixed_label("%.2f €" % price, 24, Color("ffd54f"), 100))
+			var margin := RecipeCosting.margin(cost, price)
+			row.add_child(_fixed_label("margen %.2f €" % margin, 20, Color("81c784") if margin > 0.0 else Color("e57373"), 150))
+		else:
+			row.add_child(_fixed_label("recomendado %.1f €" % (roundf(float(recipe["precio_sugerido"]) * sim.price_level * 2.0) / 2.0), 20, Color("607d8b"), 240))
+		var toggle := Button.new()
+		toggle.text = "Quitar" if on else "Añadir"
+		toggle.custom_minimum_size = Vector2(130, 48)
+		toggle.add_theme_font_size_override("font_size", 22)
+		toggle.pressed.connect(func():
+			if on:
+				sim.remove_dish(id)
+			else:
+				sim.add_dish(id)
+			_show("carta"))
+		row.add_child(toggle)
+		_content.add_child(row)
+		if on:
+			var missing := sim.layout.missing_equipment(recipe.get("equipo", []))
+			if not missing.is_empty():
+				_line("      Falta en la cocina: %s" % ", ".join(missing), 20, Color("ffb74d"))
+			elif not sim.inventory.can_make(recipe):
+				_line("      Sin ingredientes en la despensa: pídelos en «Pedidos y cocina».", 20, Color("ffb74d"))
+
+
 ## Pedidos a proveedores y equipo de cocina.
 func _orders_module() -> void:
 	var sim := Game.sim
@@ -327,7 +380,9 @@ func _orders_module() -> void:
 				sim.place_order()
 				_show("pedidos"))
 		_content.add_child(order)
-	_line("Existencias · cuánto quieres tener tras cada pedido", 24, Color("90a4ae"))
+	_line("Existencias · cuánto quieres tener tras cada pedido (solo lo que usan los platos de tu carta)", 24, Color("90a4ae"))
+	if sim.menu.is_empty():
+		_line("Aún no hay carta: añade platos en «Carta y precios» y aquí saldrán los ingredientes que necesitas.", 24, Color("ffb74d"))
 	for id in sim.stock_targets:
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 10)
@@ -337,7 +392,9 @@ func _orders_module() -> void:
 		var have := sim.inventory.amount(id)
 		var low := target > 0.0 and have < 0.4 * target
 		row.add_child(_fixed_label("%s / %s %s" % [_amount(have), _amount(target), ing["unidad"]], 24, Color("ffb74d") if low else Color("cfd8dc"), 200))
-		var step := 10.0 if target >= 40.0 else (1.0 if target >= 4.0 else 0.5)
+		var step := sim.stock_step(id)
+		if target >= 4.0 * step:
+			step *= 2.0
 		for delta in [-1, 1]:
 			var b := Button.new()
 			b.text = "−" if delta < 0 else "+"
@@ -349,6 +406,9 @@ func _orders_module() -> void:
 			row.add_child(b)
 		row.add_child(_fixed_label("%.2f €/%s" % [float(ing["precio_base"]), ing["unidad"]], 20, Color("90a4ae"), 140))
 		_content.add_child(row)
+		var users := sim.dishes_using(id)
+		if not users.is_empty():
+			_line("      para: " + ", ".join(users), 18, Color("607d8b"))
 	_line("Cocina", 30, Color("b0bec5"))
 	var tags: PackedStringArray = []
 	for tag in sim.layout.kitchen_tags:
@@ -512,6 +572,12 @@ func _summary() -> void:
 	else:
 		_line("Personal: %s" % ", ".join(by_role), 28)
 	_line("Platos en carta: %d" % sim.menu.size(), 28)
+	if sim.menu.is_empty():
+		_line("Sin carta no se puede abrir: elige tus platos en «Carta y precios».", 26, Color("ffb74d"))
+	else:
+		var no_stock := sim.dishes_without_stock()
+		if not no_stock.is_empty():
+			_line("Sin ingredientes para %d plato(s) de la carta: haz el pedido en «Pedidos y cocina»." % no_stock.size(), 26, Color("ffb74d"))
 
 
 func _line(text: String, font_size: int = 28, color: Color = Color.WHITE) -> void:

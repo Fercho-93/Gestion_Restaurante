@@ -207,7 +207,8 @@ func _init(data: Dictionary, start_minutes: float, random_seed: int = -1) -> voi
 	_reset_day_stats()
 	_apply_today_schedule()
 	_plan_inspection()
-	_restock()
+	if not data.get("pedidos_manuales", false):
+		_restock()  # En un local nuevo la despensa empieza vacía.
 
 
 func update(dt: float) -> void:
@@ -239,7 +240,7 @@ func hour() -> int:
 
 
 func is_open_for_new_customers() -> bool:
-	return open_today and hour() >= opening_hour and hour() < last_entry_hour
+	return open_today and not menu.is_empty() and hour() >= opening_hour and hour() < last_entry_hour
 
 
 ## Pone en marcha el horario de hoy según el planificador.
@@ -2431,6 +2432,78 @@ func place_order() -> String:
 
 func cancel_order() -> void:
 	order_placed = false
+
+
+## Raciones de cada plato que se quieren tener preparadas al pedir por primera vez.
+const DEFAULT_PORTIONS := 20
+
+
+## Pone un plato en la carta (al precio recomendado) y añade a la lista de la compra los
+## ingredientes que aún no se pedían. Devuelve "" o el motivo de que no se pueda.
+func add_dish(recipe_id: String, price: float = -1.0) -> String:
+	if not recipes.has(recipe_id):
+		return "Ese plato no existe"
+	if menu.has(recipe_id):
+		return "Ya está en la carta"
+	menu[recipe_id] = price if price > 0.0 else roundf(float(recipes[recipe_id]["precio_sugerido"]) * price_level * 2.0) / 2.0
+	var parts: Dictionary = recipes[recipe_id]["ingredientes"]
+	for ingredient_id in parts:
+		if not stock_targets.has(ingredient_id):
+			stock_targets[ingredient_id] = _suggested_target(ingredient_id, float(parts[ingredient_id]) * DEFAULT_PORTIONS)
+	return ""
+
+
+## Quita un plato de la carta; los ingredientes que ya no usa ningún plato salen de la lista
+## de la compra (lo que quede en la despensa se conserva).
+func remove_dish(recipe_id: String) -> void:
+	if not menu.erase(recipe_id):
+		return
+	for ingredient_id in recipes[recipe_id]["ingredientes"]:
+		if not ingredient_is_needed(ingredient_id):
+			stock_targets.erase(ingredient_id)
+
+
+func set_dish_price(recipe_id: String, price: float) -> void:
+	if menu.has(recipe_id):
+		menu[recipe_id] = clampf(roundf(price * 2.0) / 2.0, 0.5, 200.0)
+
+
+## ¿Lo usa algún plato de la carta? (las bebidas de la barra se piden siempre)
+func ingredient_is_needed(ingredient_id: String) -> bool:
+	if ingredient_id == "bebidas":
+		return true
+	for recipe_id in menu:
+		if recipes[recipe_id]["ingredientes"].has(ingredient_id):
+			return true
+	return false
+
+
+## Platos de la carta que usan un ingrediente.
+func dishes_using(ingredient_id: String) -> Array[String]:
+	var list: Array[String] = []
+	for recipe_id in menu:
+		if recipes[recipe_id]["ingredientes"].has(ingredient_id):
+			list.append(recipes[recipe_id]["nombre"])
+	return list
+
+
+## Platos de la carta para los que ahora mismo no hay ingredientes en la despensa.
+func dishes_without_stock() -> Array[String]:
+	var list: Array[String] = []
+	for recipe_id in menu:
+		if not inventory.can_make(recipes[recipe_id]):
+			list.append(recipe_id)
+	return list
+
+
+## Cuánto se pide de golpe de un ingrediente: de 10 en 10 los que se cuentan por unidades.
+func stock_step(ingredient_id: String) -> float:
+	return 10.0 if ingredients[ingredient_id]["unidad"] == "ud" else 0.5
+
+
+func _suggested_target(ingredient_id: String, amount: float) -> float:
+	var step := stock_step(ingredient_id)
+	return maxf(step, ceilf(amount / step) * step)
 
 
 ## Cantidad que se quiere tener de un ingrediente tras cada pedido.
