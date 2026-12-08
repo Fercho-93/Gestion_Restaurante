@@ -297,6 +297,9 @@ está parado sin hacer nada busca un hueco aunque no esté justo al lado.
 ### 5.4.1 Empiezas solo: el gestor lo hace todo
 Al comprar un local no hay plantilla. Tú cocinas (tarea «cocinar»: vas al fogón, pones los platos y se hacen solos), sirves, limpias y haces los pedidos. Modos de cobertura: sala, limpieza, cocina o todo. Al contratar, cada puesto libera esa parte de tu trabajo. El rol **Compras** automatiza los pedidos con un 3–12 % de descuento.
 
+#### Cocinar tú: preparar, fuego, recoger
+Cada plato que cocina el gestor pasa por tres pasos. **Preparar** (≈15 % del tiempo del plato, con él delante en el fogón; si repite el mismo plato seguido va un 40 % más rápido). **Al fuego**: se hace solo en el fogón/horno/plancha, y mientras tanto puede atender otra cosa; caben tantos platos a la vez como su habilidad y el equipo permitan. **Recoger**: al terminar el plato espera; si el gestor pasa a menos de 2 casillas lo saca, y con un plato listo deja lo que va a hacer (salvo servir o cobrar) y vuelve. Tras 4 min el plato empieza a pasarse (−3 de calidad por minuto) y a los 14 min se quema: se tira, se gastan de nuevo los ingredientes y hay que repetirlo. Los cocineros contratados no tienen estos pasos: son profesionales y están siempre pendientes.
+
 ### 5.4.2 Planificador semanal
 Módulo «Planificador» del ordenador: por cada día de la semana, abierto/cerrado, hora de apertura, hora de cierre (mín. 8 h, máx. 20 h) y última entrada, con una estimación de afluencia por día. Los días cerrados no entra nadie ni hay inspecciones, pero se pagan alquiler y nóminas.
 

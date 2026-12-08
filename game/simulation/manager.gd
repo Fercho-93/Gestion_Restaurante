@@ -35,8 +35,10 @@ var trato := 80.0
 ## Como cocinero: el gestor se defiende, pero no es un profesional.
 var habilidad := 55.0
 var velocidad := 55.0
-## Platos que tiene al fuego: [{grupo, receta, tiempo}].
+## Platos que tiene al fuego: [{grupo, receta, tiempo, listo, espera}].
 var tickets: Array[Dictionary] = []
+## Último plato que preparó (si repite, va más rápido).
+var last_prepared := ""
 ## Energía de 0 a 100: baja con el día (más andando y trabajando); el café y la noche la
 ## recuperan. Por debajo de 50 va más lento y trata peor; a 0 está agotado.
 var energy := 100.0
@@ -59,6 +61,20 @@ func effective_skill() -> float:
 ## Cuántos platos puede llevar a la vez.
 func cooking_capacity() -> int:
 	return 2 + int(habilidad / 40.0)
+
+
+## Platos terminados que aún no ha recogido del fuego.
+func ready_count() -> int:
+	return tickets.filter(func(t: Dictionary): return t["listo"]).size()
+
+
+## Minutos que lleva esperando el plato terminado más antiguo.
+func longest_wait() -> float:
+	var longest := 0.0
+	for t in tickets:
+		if t["listo"]:
+			longest = maxf(longest, float(t["espera"]))
+	return longest
 
 
 func walk_to(layout: RestaurantLayout, cell: Vector2i, occupied: Array[Vector2i]) -> void:
@@ -188,8 +204,19 @@ func describe() -> String:
 	if covering == "todo":
 		return "Pendiente de todo (nada urgente)"
 	if not tickets.is_empty():
-		return "Libre (tiene %d plato(s) al fuego)" % tickets.size()
+		return "Libre (%s)" % kitchen_text()
 	return "Libre"
+
+
+## Cómo va la cocina: "2 al fuego, 1 listo para recoger".
+func kitchen_text() -> String:
+	var ready := ready_count()
+	var parts: PackedStringArray = []
+	if tickets.size() - ready > 0:
+		parts.append("%d al fuego" % (tickets.size() - ready))
+	if ready > 0:
+		parts.append("%d listo(s) para recoger" % ready)
+	return ", ".join(parts)
 
 
 func _task_text() -> String:
@@ -200,7 +227,7 @@ func _task_text() -> String:
 		"acomodar": return "Acompañando a unos clientes"
 		"recoger_mesa": return "Recogiendo una mesa"
 		"fregar": return "Fregando el suelo"
-		"cocinar": return "Poniendo platos al fuego"
+		"cocinar": return task.get("texto", "Recogiendo platos de la cocina")
 		"barra": return "Sirviendo en la barra"
 		"limpiar_barra": return "Limpiando la barra"
 		"limpiar_bano": return "Limpiando los baños"

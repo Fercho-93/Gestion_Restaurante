@@ -39,6 +39,7 @@ func _initialize() -> void:
 	test_schedule_planner()
 	test_kitchen_equipment()
 	test_manager_does_everything()
+	test_manager_cooking_steps()
 	test_supplier_orders()
 	test_profiles_change_behavior()
 	test_person_sheet()
@@ -1136,6 +1137,66 @@ func test_manager_does_everything() -> void:
 	check(sim.manager.covering == "cocina" or sim.manager.exhausted(), "ponerse a cocinar")
 
 
+func test_manager_cooking_steps() -> void:
+	var data = load("res://simulation/game_data.gd").new()
+	data.load_all()
+	var sim := RestaurantSim.new(data.sim_data("universitario", "mediano"), 11 * 60, 12)
+	stock_pantry(sim)
+	data.free()
+	var announced: Array[String] = []
+	sim.announcement.connect(func(t: String, _c: Vector2i): announced.append(t))
+	var g := CustomerGroup.new()
+	g.state = CustomerGroup.State.ESPERANDO_COMIDA
+	g.dishes = ["tortilla_patatas"]
+	# Se le pone un plato en la cola y cocina: prepara (con él delante), se hace solo y lo recoge.
+	sim.kitchen_queue.append({ "grupo": g, "receta": "tortilla_patatas" })
+	sim.set_manager_covering("cocina")
+	var phases := {}
+	var on_fire_alone := false
+	for i in 120 * 4:
+		sim.update(0.25)
+		if sim.manager.task.get("tipo", "") == "cocinar":
+			phases[sim.manager.task.get("fase", "")] = true
+			if sim.manager.task.get("fase", "") == "atender":
+				check(String(sim.manager.task.get("texto", "")).begins_with("Preparando"), "mientras prepara se ve qué plato es")
+		if not sim.manager.tickets.is_empty() and sim.manager.task.is_empty():
+			on_fire_alone = true
+	check(phases.has("ir_cocina") and phases.has("atender"), "va al fogón y prepara el plato")
+	check(on_fire_alone, "mientras se hace en el fuego queda libre")
+	check(g.dishes_ready == 1 and sim.manager.tickets.is_empty(), "al terminar recoge el plato")
+	# Preparar el mismo plato seguido es más rápido.
+	sim.manager.last_prepared = ""
+	var first := sim._prep_time("paella_marisco", false)
+	check(sim._prep_time("paella_marisco", true) < first, "preparar seguido el mismo plato va más rápido")
+	check(sim._prep_time("flan", false) > 0.0, "todo plato lleva algo de preparación")
+	# Un plato terminado y olvidado se pasa (sale peor) y al final se quema.
+	var far := RestaurantSim.new(load_data("universitario"), 11 * 60, 3)
+	var g2 := CustomerGroup.new()
+	g2.state = CustomerGroup.State.ESPERANDO_COMIDA
+	g2.dishes = ["tortilla_patatas"]
+	far.manager.tickets.append({ "grupo": g2, "receta": "tortilla_patatas", "tiempo": 0.0, "listo": true, "espera": 0.0 })
+	var burned_before: int = far.day_stats["platos_tirados"]
+	for i in 20 * 4:
+		far._update_manager_dishes(0.25)
+		if far.manager.tickets.is_empty():
+			break
+	check(far.manager.tickets.is_empty() and (far.day_stats["platos_tirados"] > burned_before or g2.dishes_ready > 0), "el plato olvidado se recoge o se quema")
+
+	# Calidad: con retraso sale peor que a tiempo.
+	var q_ok := _dish_quality(0.0)
+	var q_late := _dish_quality(30.0)
+	check(q_late < q_ok, "un plato pasado sale peor (%.0f frente a %.0f)" % [q_late, q_ok])
+
+
+func _dish_quality(penalty: float) -> float:
+	var sim := RestaurantSim.new(load_data("universitario"), 11 * 60, 3)
+	var g := CustomerGroup.new()
+	g.state = CustomerGroup.State.ESPERANDO_COMIDA
+	g.dishes = ["flan"]
+	sim._finish_dish(sim.manager, { "grupo": g, "receta": "flan" }, penalty)
+	return g.food_quality_sum
+
+
 func test_supplier_orders() -> void:
 	var data = load("res://simulation/game_data.gd").new()
 	data.load_all()
@@ -1425,7 +1486,7 @@ func test_buying_a_local() -> void:
 		sim.set_manager_covering("todo")
 		for i in range(12 * 60 * 4):
 			sim.update(0.25)
-		check(sim.day_stats["clientes_servidos"] > 0 or sim.finances.total(sim.finances.income) > 0.0, "%s: se sirve gente en un local nuevo" % local_id)
+		check(sim.day_stats["clientes_servidos"] > 0 or sim.finances.total(sim.finances.income) > 0.0, "%s: se sirve gente en un local nuevo (grupos %d, perdidos %d, tirados %d, cola %d, tickets %d, tabla %d)" % [local_id, sim.groups.size(), sim.day_stats["grupos_perdidos"], sim.day_stats["platos_tirados"], sim.kitchen_queue.size(), sim.manager.tickets.size(), sim.layout.tables.size()])
 	# Sin local elegido todo sigue como antes.
 	var classic := RestaurantSim.new(data.sim_data("alternativo"), 9 * 60, 5)
 	check(classic.property_local.is_empty() and classic.fixed_costs.has("alquiler"), "sin comprar local, paga alquiler")

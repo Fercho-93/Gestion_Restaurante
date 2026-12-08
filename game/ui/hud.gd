@@ -148,7 +148,7 @@ func _on_manager_started_using(object_id: String) -> void:
 
 
 func _dishes_cooking() -> int:
-	var n := 0
+	var n: int = Game.sim.manager.tickets.size()
 	for c in Game.sim.cooks():
 		n += c.tickets.size()
 	return n

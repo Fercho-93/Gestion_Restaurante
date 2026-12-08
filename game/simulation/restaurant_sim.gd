@@ -30,8 +30,20 @@ const CANDIDATES_PER_DAY := 3
 ## Tareas de sala que se reparten entre el personal y su prioridad (menos = antes).
 const WAITER_PRIORITY := { "servir": 0, "cobrar": 1, "acomodar": 2, "cocinar": 2.5, "pedido": 3,
 	"recoger_mesa": 4, "fregar": 5, "barra": 2, "limpiar_barra": 6, "limpiar_bano": 5.5 }
-## Minutos (a velocidad normal) que dedica el gestor a poner al fuego los platos pendientes.
-const COOK_START_TIME := 1.5
+## Cuando cocina el gestor, cada plato pasa por tres pasos: preparar (cortar, sofreír: con
+## él delante), hacerse solo en el fuego/horno/plancha y recogerlo al terminar.
+## Parte del tiempo de un plato que es de preparación (el resto se hace solo).
+const PREP_SHARE := 0.15
+## Preparar seguido el mismo plato va más rápido (todo a mano y los ingredientes sacados).
+const BATCH_PREP_FACTOR := 0.6
+## Minutos que aguanta un plato terminado en el fuego antes de empezar a pasarse...
+const COOK_GRACE := 4.0
+## ...puntos de calidad que pierde por cada minuto de más...
+const OVERDONE_PENALTY := 3.0
+## ...y minutos tras terminar en los que se quema y hay que repetirlo.
+const BURN_AFTER := 14.0
+## Distancia (casillas) al fogón desde la que el gestor recoge un plato terminado.
+const COLLECT_DISTANCE := 2.0
 ## Los pedidos a proveedores llegan a esta hora; una hora antes se avisa si falta hacerlo.
 const ORDER_REMINDER_HOUR := RESTOCK_HOUR - 1
 ## Lo máximo que se puede ahorrar de tiempo de cocina con equipo.
@@ -625,6 +637,7 @@ func _update_manager(dt: float) -> void:
 		elif not manager.task.is_empty():
 			if manager.covering == "todo":
 				_preempt_cleaning(manager)
+				_preempt_for_dishes(manager)
 			_progress_waiter_task(manager, dt)
 		if manager.task.is_empty() and manager.state == Manager.State.TRABAJANDO and manager.covering == "":
 			manager.state = Manager.State.LIBRE
@@ -1931,9 +1944,12 @@ func _find_task(allowed: Array = []) -> Dictionary:
 			kind = "barra"
 		if kind != "":
 			best = _better_task(best, { "tipo": kind, "grupo": g, "edad": g.state_time }, allowed)
-	if allowed.has("cocinar") and not kitchen_queue.is_empty() \
-			and manager.tickets.size() < manager.cooking_capacity() + layout.kitchen_capacity:
-		best = _better_task(best, { "tipo": "cocinar", "edad": 0.0 }, allowed)
+	if allowed.has("cocinar"):
+		if manager.ready_count() > 0:
+			# Un plato terminado se pasa si no se recoge: tiene prisa.
+			best = _better_task(best, { "tipo": "cocinar", "edad": manager.longest_wait(), "prioridad": 0.5 }, allowed)
+		elif not kitchen_queue.is_empty() and manager_free_slots() > 0:
+			best = _better_task(best, { "tipo": "cocinar", "edad": 0.0 }, allowed)
 	if bar_dirty >= BAR_CLEAN_AT and bar_cleaner == null and not layout.bar_posts().is_empty():
 		var urgent_bar := bar_dirty >= BAR_MAX_DIRT
 		best = _better_task(best, { "tipo": "limpiar_barra", "edad": float(bar_dirty), "prioridad": 1.5 if urgent_bar else 6.0 }, allowed)
@@ -1957,6 +1973,17 @@ func _find_task(allowed: Array = []) -> Dictionary:
 
 
 ## Si está limpiando y un cliente necesita algo, lo deja y atiende al cliente.
+## Con un plato listo esperando en el fuego, deja lo que esté yendo a hacer (menos servir
+## o cobrar, que ya lleva en la mano) y va a recogerlo.
+func _preempt_for_dishes(w) -> void:
+	if w.task.is_empty() or w.task["tipo"] in ["cocinar", "servir", "cobrar"] or w.task["fase"] == "atender":
+		return
+	if w.longest_wait() < 1.0:
+		return
+	_end_waiter_task(w)
+	start_task(w, { "tipo": "cocinar", "edad": w.longest_wait(), "prioridad": 0.5 })
+
+
 func _preempt_cleaning(w) -> void:
 	if w.task.is_empty() or not CLEANING_TASKS.has(w.task["tipo"]) or w.task.get("prioridad", 9.0) < 2.0:
 		return
@@ -2045,14 +2072,15 @@ func _progress_waiter_task(w, dt: float) -> void:
 	if w.task["tipo"] == "limpiar_barra" and layout.bar_posts().is_empty():
 		_end_waiter_task(w)
 		return
-	if w.task["tipo"] == "cocinar" and kitchen_queue.is_empty():
+	if w.task["tipo"] == "cocinar" and kitchen_queue.is_empty() and manager.ready_count() == 0:
 		_end_waiter_task(w)
 		return
 	match w.task["fase"]:
 		"ir_cocina":
 			if w.mover.arrived():
-				w.task["fase"] = "atender"
-				w.task["tiempo"] = COOK_START_TIME / w.speed_factor()
+				_manager_collect_ready()
+				if not _manager_next_prep(w):
+					_end_waiter_task(w)
 		"ir_pase":
 			if w.mover.arrived():
 				w.task["fase"] = "recoger"
@@ -2120,7 +2148,9 @@ func _finish_task(w) -> void:
 		"fregar":
 			stains.erase(w.task["celda"])
 		"cocinar":
-			_manager_start_dishes()
+			_manager_put_on_fire()
+			if _manager_next_prep(w):
+				return
 		"barra":
 			g.service_scores.append(w.effective_trato())
 			_serve_bar(g)
@@ -2344,25 +2374,86 @@ func dishes_without_equipment() -> Array[Dictionary]:
 	return list
 
 
-## El gestor, cuando cocina, pone al fuego los platos pendientes (cabe un número según su
-## habilidad y el equipo) y mientras se hacen puede ir a otra cosa.
-func _manager_start_dishes() -> void:
-	var slots := manager.cooking_capacity() + layout.kitchen_capacity - manager.tickets.size()
-	while slots > 0 and not kitchen_queue.is_empty():
-		var ticket: Dictionary = kitchen_queue.pop_front()
-		ticket["tiempo"] = _cooking_time(recipes[ticket["receta"]], manager.velocidad)
-		manager.tickets.append(ticket)
-		slots -= 1
+## Cuántos platos más puede tener el gestor al fuego a la vez (según habilidad y equipo).
+func manager_free_slots() -> int:
+	return manager.cooking_capacity() + layout.kitchen_capacity - manager.tickets.size()
 
 
+## Minutos que le lleva preparar un plato (con el mismo plato seguido, menos).
+func _prep_time(recipe_id: String, batch: bool) -> float:
+	var recipe: Dictionary = recipes[recipe_id]
+	var t := maxf(0.5, float(recipe["tiempo_prep_min"]) * PREP_SHARE * lerpf(1.4, 0.7, manager.velocidad / 100.0))
+	return t * (BATCH_PREP_FACTOR if batch else 1.0) / manager.speed_factor()
+
+
+## Si hay algo que preparar y sitio al fuego, empieza a preparar el siguiente plato.
+func _manager_next_prep(w) -> bool:
+	if kitchen_queue.is_empty() or manager_free_slots() <= 0:
+		return false
+	var recipe_id: String = kitchen_queue[0]["receta"]
+	w.task["fase"] = "atender"
+	w.task["tiempo"] = _prep_time(recipe_id, recipe_id == manager.last_prepared)
+	w.task["texto"] = "Preparando " + String(recipes[recipe_id]["nombre"]).to_lower()
+	return true
+
+
+## Termina de preparar el plato que tenía entre manos y lo pone en el fuego.
+func _manager_put_on_fire() -> void:
+	if kitchen_queue.is_empty() or manager_free_slots() <= 0:
+		return
+	var ticket: Dictionary = kitchen_queue.pop_front()
+	var recipe: Dictionary = recipes[ticket["receta"]]
+	ticket["tiempo"] = _cooking_time(recipe, manager.velocidad) * (1.0 - PREP_SHARE)
+	ticket["listo"] = false
+	ticket["espera"] = 0.0
+	manager.last_prepared = ticket["receta"]
+	manager.tickets.append(ticket)
+
+
+## Los platos se hacen solos; al terminar esperan a que el gestor los recoja (si pasa cerca
+## los recoge él), y si se dejan mucho se pasan y acaban quemándose.
 func _update_manager_dishes(dt: float) -> void:
 	if manager.tickets.is_empty():
 		return
 	for ticket in manager.tickets:
-		ticket["tiempo"] -= dt
-	for ticket in manager.tickets.filter(func(t: Dictionary): return t["tiempo"] <= 0.0):
-		_finish_dish(manager, ticket)
-	manager.tickets = manager.tickets.filter(func(t: Dictionary): return t["tiempo"] > 0.0)
+		if ticket["listo"]:
+			ticket["espera"] += dt
+			if ticket["espera"] >= COOK_GRACE and not ticket.get("avisado", false):
+				ticket["avisado"] = true
+				announcement.emit("¡Se te pasa un plato en la cocina!", manager_cook_cell())
+		else:
+			ticket["tiempo"] -= dt
+			if ticket["tiempo"] <= 0.0:
+				ticket["listo"] = true
+				ticket["espera"] = 0.0
+	for ticket in manager.tickets.filter(func(t: Dictionary): return t["listo"] and t["espera"] >= BURN_AFTER):
+		_burn_dish(ticket)
+	if Vector2(manager.mover.last_cell).distance_to(Vector2(manager_cook_cell())) <= COLLECT_DISTANCE:
+		_manager_collect_ready()
+
+
+## El gestor saca del fuego los platos terminados: los que se han pasado salen peor.
+func _manager_collect_ready() -> void:
+	for ticket in manager.tickets.filter(func(t: Dictionary): return t["listo"]):
+		var late := maxf(0.0, float(ticket["espera"]) - COOK_GRACE)
+		_finish_dish(manager, ticket, late * OVERDONE_PENALTY)
+		manager.tickets.erase(ticket)
+
+
+## Un plato olvidado en el fuego se quema: se tira (y se pierde la comida) y hay que repetirlo.
+func _burn_dish(ticket: Dictionary) -> void:
+	manager.tickets.erase(ticket)
+	day_stats["platos_tirados"] += 1
+	var g: CustomerGroup = ticket["grupo"]
+	announcement.emit("¡Se te ha quemado un plato!", manager_cook_cell())
+	if g.state != CustomerGroup.State.ESPERANDO_COMIDA:
+		return
+	var recipe: Dictionary = recipes[ticket["receta"]]
+	if inventory.can_make(recipe):
+		inventory.consume(recipe)
+		kitchen_queue.push_front({ "grupo": g, "receta": ticket["receta"] })
+	else:
+		g.mood_bonus -= 0.1  # Sin ingredientes para repetirlo: el plato no llega.
 
 
 ## Fogón donde cocina el gestor: uno que no sea el puesto de un cocinero, si hay.
@@ -2373,14 +2464,14 @@ func manager_cook_cell() -> Vector2i:
 	return layout.cook_stations[0]
 
 
-func _finish_dish(cook, ticket: Dictionary) -> void:
+func _finish_dish(cook, ticket: Dictionary, penalty := 0.0) -> void:
 	var g: CustomerGroup = ticket["grupo"]
 	var recipe_id: String = ticket["receta"]
 	if g.state != CustomerGroup.State.ESPERANDO_COMIDA:
 		day_stats["platos_tirados"] += 1
 		return
 	var difficulty := float(recipes[recipe_id]["dificultad"])
-	g.food_quality_sum += clampf(cook.effective_skill() + 15.0 - difficulty * 5.0 + rng.randf_range(-8.0, 8.0), 0.0, 100.0)
+	g.food_quality_sum += clampf(cook.effective_skill() + 15.0 - difficulty * 5.0 + rng.randf_range(-8.0, 8.0) - penalty, 0.0, 100.0)
 	g.dishes_ready += 1
 	day_stats["platos"][recipe_id] = day_stats["platos"].get(recipe_id, 0) + 1
 
