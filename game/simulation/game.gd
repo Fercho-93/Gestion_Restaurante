@@ -38,6 +38,13 @@ func start(barrio_id: String, local_id: String = "") -> void:
 	get_tree().change_scene_to_file(MAIN_SCENE)
 
 
+func _ready() -> void:
+	# La estética del juego (fuente, botones, tarjetas) para todas las pantallas.
+	var theme := ThemeDB.get_project_theme()
+	if theme != null:
+		UiStyle.fill_theme(theme)
+
+
 func _process(delta: float) -> void:
 	if _sim == null:
 		return

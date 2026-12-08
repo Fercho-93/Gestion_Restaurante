@@ -14,63 +14,53 @@ script = ExtResource("1_hud")
 [node name="TopBar" type="PanelContainer" parent="."]
 anchors_preset = 10
 anchor_right = 1.0
-offset_bottom = 96.0
+offset_bottom = 104.0
 grow_horizontal = 2
 
 [node name="Margin" type="MarginContainer" parent="TopBar"]
 layout_mode = 2
-theme_override_constants/margin_left = 32
-theme_override_constants/margin_top = 12
-theme_override_constants/margin_right = 32
-theme_override_constants/margin_bottom = 12
+theme_override_constants/margin_left = 24
+theme_override_constants/margin_top = 14
+theme_override_constants/margin_right = 24
+theme_override_constants/margin_bottom = 6
 
 [node name="Row" type="HBoxContainer" parent="TopBar/Margin"]
+unique_name_in_owner = true
 layout_mode = 2
-theme_override_constants/separation = 16
+theme_override_constants/separation = 14
 
 [node name="TimeLabel" type="Label" parent="TopBar/Margin/Row"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(320, 0)
 layout_mode = 2
-theme_override_font_sizes/font_size = 36
-text = "Día 1 · 10:00"
-vertical_alignment = 1
+text = "Lun 1 sep · 10:00"
 
 [node name="PauseButton" type="Button" parent="TopBar/Margin/Row"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(96, 72)
+custom_minimum_size = Vector2(76, 68)
 layout_mode = 2
-theme_override_font_sizes/font_size = 32
 toggle_mode = true
 button_group = SubResource("ButtonGroup_speed")
-text = "||"
 
 [node name="Speed1Button" type="Button" parent="TopBar/Margin/Row"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(96, 72)
+custom_minimum_size = Vector2(76, 68)
 layout_mode = 2
-theme_override_font_sizes/font_size = 32
 toggle_mode = true
 button_group = SubResource("ButtonGroup_speed")
-text = ">"
 
 [node name="Speed2Button" type="Button" parent="TopBar/Margin/Row"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(96, 72)
+custom_minimum_size = Vector2(76, 68)
 layout_mode = 2
-theme_override_font_sizes/font_size = 32
 toggle_mode = true
 button_group = SubResource("ButtonGroup_speed")
-text = ">>"
 
 [node name="Speed4Button" type="Button" parent="TopBar/Margin/Row"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(96, 72)
+custom_minimum_size = Vector2(76, 68)
 layout_mode = 2
-theme_override_font_sizes/font_size = 32
 toggle_mode = true
 button_group = SubResource("ButtonGroup_speed")
-text = ">>>"
 
 [node name="InfoLabel" type="Label" parent="TopBar/Margin/Row"]
 unique_name_in_owner = true
@@ -78,54 +68,52 @@ layout_mode = 2
 size_flags_horizontal = 3
 clip_text = true
 text_overrun_behavior = 3
-theme_override_font_sizes/font_size = 28
-horizontal_alignment = 1
-vertical_alignment = 1
-
-[node name="RatingLabel" type="Label" parent="TopBar/Margin/Row"]
-unique_name_in_owner = true
-layout_mode = 2
-theme_override_colors/font_color = Color(1, 0.82, 0.3, 1)
-theme_override_font_sizes/font_size = 36
-text = "Reputación 2.5/5"
-vertical_alignment = 1
 
 [node name="MoneyLabel" type="Label" parent="TopBar/Margin/Row"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_override_font_sizes/font_size = 36
 text = "0 €"
-horizontal_alignment = 2
-vertical_alignment = 1
+
+[node name="RatingLabel" type="Label" parent="TopBar/Margin/Row"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "3,0 / 5"
 
 [node name="BottomBar" type="PanelContainer" parent="."]
-anchors_preset = 12
+anchors_preset = 7
+anchor_left = 0.5
 anchor_top = 1.0
-anchor_right = 1.0
+anchor_right = 0.5
 anchor_bottom = 1.0
-offset_top = -64.0
+offset_left = -560.0
+offset_top = -132.0
+offset_right = 560.0
+offset_bottom = -14.0
 grow_horizontal = 2
 grow_vertical = 0
 
-[node name="Margin" type="MarginContainer" parent="BottomBar"]
-layout_mode = 2
-theme_override_constants/margin_left = 32
-theme_override_constants/margin_top = 8
-theme_override_constants/margin_right = 32
-theme_override_constants/margin_bottom = 8
-
-[node name="StatsLabel" type="Label" parent="BottomBar/Margin"]
+[node name="Nav" type="HBoxContainer" parent="BottomBar"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_override_font_sizes/font_size = 28
-vertical_alignment = 1
+theme_override_constants/separation = 8
+
+[node name="StatsLabel" type="Label" parent="."]
+unique_name_in_owner = true
+visible = false
+offset_right = 40.0
+offset_bottom = 23.0
 
 [node name="Toasts" type="VBoxContainer" parent="."]
 unique_name_in_owner = true
+anchors_preset = 2
+anchor_top = 1.0
+anchor_bottom = 1.0
 offset_left = 24.0
-offset_top = 112.0
-offset_right = 824.0
-offset_bottom = 520.0
+offset_top = -620.0
+offset_right = 760.0
+offset_bottom = -150.0
+grow_vertical = 0
+alignment = 2
 mouse_filter = 2
 script = ExtResource("5_toasts")
 
@@ -137,9 +125,9 @@ anchor_top = 1.0
 anchor_right = 0.5
 anchor_bottom = 1.0
 offset_left = -760.0
-offset_top = -100.0
+offset_top = -166.0
 offset_right = 760.0
-offset_bottom = -84.0
+offset_bottom = -150.0
 grow_horizontal = 2
 grow_vertical = 0
 script = ExtResource("4_dialogue")
@@ -149,10 +137,10 @@ unique_name_in_owner = true
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
-offset_left = 120.0
-offset_top = 116.0
-offset_right = -120.0
-offset_bottom = -84.0
+offset_left = 96.0
+offset_top = 196.0
+offset_right = -96.0
+offset_bottom = -148.0
 grow_horizontal = 2
 grow_vertical = 2
 script = ExtResource("3_computer")

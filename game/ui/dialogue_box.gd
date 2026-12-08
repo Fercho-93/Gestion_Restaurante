@@ -7,8 +7,8 @@ extends PanelContainer
 
 signal closed
 
-const INK := Color("37474f")
-const PAPER := Color("fffaf2")
+const INK := UiStyle.NAVY
+const PAPER := UiStyle.CREAM
 ## Color de la etiqueta del nombre según quién habla.
 const ROLE_COLORS := {
 	"cliente": Color("f6a5c0"),
@@ -21,11 +21,11 @@ const ROLE_COLORS := {
 }
 ## Estilo de cada tipo de opción: [fondo, texto].
 const OPTION_STYLES := {
-	"trabajo": [Color("66bb6a"), Color.WHITE],
-	"coste": [Color("ffca28"), Color("4e342e")],
-	"aviso": [Color("ffa726"), Color.WHITE],
-	"charla": [Color("eceff1"), Color("37474f")],
-	"salir": [Color(0, 0, 0, 0), Color("78909c")],
+	"trabajo": [UiStyle.BLUE, Color.WHITE],
+	"coste": [UiStyle.YELLOW, UiStyle.YELLOW_INK],
+	"aviso": [UiStyle.ORANGE, Color.WHITE],
+	"charla": [UiStyle.PAPER, UiStyle.NAVY],
+	"salir": [Color(0, 0, 0, 0), UiStyle.MUTED],
 }
 const COST_OPTIONS := ["invitar", "tarta", "compensar"]
 
@@ -82,7 +82,7 @@ func _ready() -> void:
 	_sheet_button = Button.new()
 	_sheet_button.custom_minimum_size = Vector2(150, 64)
 	_sheet_button.add_theme_font_size_override("font_size", 26)
-	_style_button(_sheet_button, Color("5c6bc0"), Color.WHITE, 32)
+	_style_button(_sheet_button, UiStyle.NAVY, Color.WHITE, 32)
 	_sheet_button.pressed.connect(_toggle_sheet)
 	header.add_child(_sheet_button)
 	var close_button := Button.new()
@@ -224,7 +224,8 @@ func _rebuild_options() -> void:
 		b.text = option["texto"]
 		b.custom_minimum_size = Vector2(400, 76)
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		b.add_theme_font_size_override("font_size", 27)
+		b.add_theme_font_size_override("font_size", 25)
+		b.add_theme_font_override("font", UiStyle.font(800))
 		b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		_style_button(b, OPTION_STYLES[kind][0], OPTION_STYLES[kind][1], 22)
 		b.pressed.connect(_choose.bind(option["id"], option["texto"], option.get("trabajo", false)))
@@ -453,7 +454,10 @@ func _option_kind(option: Dictionary) -> String:
 
 
 func _style_button(b: Button, bg: Color, fg: Color, radius: int) -> void:
-	var normal := _rounded(bg, radius, Color(0, 0, 0, 0.18) if bg.a > 0.0 else Color(0, 0, 0, 0), 4 if bg.a > 0.0 else 0)
+	var normal := _rounded(bg, radius, Color(0.13, 0.2, 0.33, 0.14) if bg.a > 0.0 else Color(0, 0, 0, 0), 8 if bg.a > 0.0 else 0,
+			bg.darkened(0.12) if bg.a > 0.0 else Color(0, 0, 0, 0), 2 if bg.a > 0.0 else 0)
+	if bg.a > 0.0:
+		normal.border_width_bottom = 4
 	var hover := _rounded(bg.lightened(0.12) if bg.a > 0.0 else Color(0, 0, 0, 0.06), radius)
 	var pressed := _rounded(bg.darkened(0.12) if bg.a > 0.0 else Color(0, 0, 0, 0.1), radius)
 	var disabled := _rounded(Color(bg, bg.a * 0.5), radius)

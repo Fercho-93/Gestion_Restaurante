@@ -25,28 +25,16 @@ var _body: VBoxContainer
 
 
 func _ready() -> void:
-	custom_minimum_size = Vector2(760, 0)
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color("26262e")
-	style.set_corner_radius_all(16)
-	style.shadow_size = 24
-	style.shadow_color = Color(0, 0, 0, 0.5)
-	add_theme_stylebox_override("panel", style)
-	var margin := MarginContainer.new()
-	for side in ["left", "right", "top", "bottom"]:
-		margin.add_theme_constant_override("margin_" + side, 32)
-	add_child(margin)
+	custom_minimum_size = Vector2(980, 0)
+	add_theme_stylebox_override("panel", UiStyle.box(UiStyle.PAPER, 36, 36, true, UiStyle.LINE, 2))
 	var column := VBoxContainer.new()
-	column.add_theme_constant_override("separation", 16)
-	margin.add_child(column)
+	column.add_theme_constant_override("separation", 18)
+	add_child(column)
 	_body = VBoxContainer.new()
-	_body.add_theme_constant_override("separation", 6)
+	_body.add_theme_constant_override("separation", 14)
 	column.add_child(_body)
-	var button := Button.new()
-	button.text = "Continuar"
-	button.custom_minimum_size = Vector2(0, 80)
-	button.add_theme_font_size_override("font_size", 32)
-	button.pressed.connect(func(): hide(); closed.emit())
+	var button := UiStyle.button("Continuar", "amarillo", func(): hide(); closed.emit(), Vector2(0, 80), 30, "chevron_right")
+	button.icon_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	column.add_child(button)
 	hide()
 
@@ -54,28 +42,67 @@ func _ready() -> void:
 func show_report(r: Dictionary) -> void:
 	for child in _body.get_children():
 		child.queue_free()
-	_line("Cierre del día %d · %s" % [r["dia"], r.get("dia_semana", "")], 40)
-	_line("Clientes atendidos: %d (en %d grupos)" % [r["clientes_servidos"], r["grupos_servidos"]])
+	var profit: float = r["beneficio"]
+	# Cabecera: luna, título y beneficio del día.
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 16)
+	_body.add_child(head)
+	head.add_child(UiStyle.icon_badge("moon", UiStyle.NAVY, UiStyle.YELLOW, 64))
+	var titles := VBoxContainer.new()
+	titles.add_theme_constant_override("separation", -4)
+	titles.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	titles.add_child(UiStyle.label("Cierre del día %d" % r["dia"], 36, UiStyle.NAVY, 900))
+	titles.add_child(UiStyle.label("%s · así ha ido la jornada" % r.get("dia_semana", ""), 20, UiStyle.MUTED, 700))
+	head.add_child(titles)
+	head.add_child(UiStyle.chip("%s%s €" % ["+" if profit >= 0.0 else "", _money(profit)],
+			UiStyle.GREEN.darkened(0.15) if profit >= 0.0 else UiStyle.RED, "wallet", 26,
+			UiStyle.GREEN_SOFT if profit >= 0.0 else Color("fde8e8")))
+
+	var tiles := HBoxContainer.new()
+	tiles.add_theme_constant_override("separation", 12)
+	_body.add_child(tiles)
+	tiles.add_child(_tile("people", UiStyle.BLUE, "Clientes", "%d" % r["clientes_servidos"], "en %d grupos" % r["grupos_servidos"]))
+	tiles.add_child(_tile("smile", UiStyle.GREEN, "Satisfacción", "%d / 100" % roundi(r["satisfaccion_media"]), ""))
+	tiles.add_child(_tile("star", UiStyle.YELLOW_DARK, "Reputación", ("%.1f / 5" % r["reputacion"]).replace(".", ","), ""))
 	var lost: int = r["grupos_perdidos"]
+	tiles.add_child(_tile("door_out", UiStyle.RED if lost > 0 else UiStyle.FAINT, "Perdidos", "%d" % lost, "grupos"))
+
+	# Lo que ha salido mal.
+	var problems: Array = []
 	if lost > 0:
 		var reasons: Array[String] = []
 		for reason in r["motivos_perdida"]:
 			reasons.append("%s: %d" % [reason, r["motivos_perdida"][reason]])
-		_line("Grupos perdidos: %d  (%s)" % [lost, ", ".join(reasons)], 24, Color("e57373"))
-	_line("Satisfacción media: %d/100 · Reputación: %.1f/5" % [roundi(r["satisfaccion_media"]), r["reputacion"]])
+		problems.append(["Grupos perdidos (%s)" % ", ".join(reasons), UiStyle.RED])
 	if r["platos_tirados"] > 0:
-		_line("Platos tirados: %d" % r["platos_tirados"], 24, Color("e57373"))
+		problems.append(["Platos tirados: %d" % r["platos_tirados"], UiStyle.RED])
 	for text in r.get("incidencias", []):
-		_line(text, 24, Color("ffb74d"))
+		problems.append([text, UiStyle.ORANGE])
 	if r.get("sin_banos", 0) > 0:
-		_line("Clientes que buscaron los baños y no había: %d" % r["sin_banos"], 24, Color("e57373"))
+		problems.append(["Clientes que buscaron los baños y no había: %d" % r["sin_banos"], UiStyle.RED])
+	for p in problems:
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 10)
+		row.add_child(UiStyle.icon_rect("warning", p[1], 26))
+		var l := UiStyle.label(p[0], 21, p[1].darkened(0.15), 800, true)
+		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(l)
+		_body.add_child(row)
+
+	# Caja: ingresos y gastos lado a lado.
+	var money := HBoxContainer.new()
+	money.add_theme_constant_override("separation", 14)
+	_body.add_child(money)
+	var income := _money_column("Ingresos", "trend_up", UiStyle.GREEN)
 	for k in r["ingresos"]:
-		_line("+ %s: %s €" % [_category(k), _money(r["ingresos"][k])], 26, Color("81c784"))
+		_money_line(income, _category(k), "+%s €" % _money(r["ingresos"][k]), UiStyle.GREEN.darkened(0.15))
+	money.add_child(income.get_parent())
+	var costs := _money_column("Gastos", "receipt", UiStyle.RED)
 	for k in r["gastos"]:
-		_line("− %s: %s €" % [_category(k), _money(r["gastos"][k])], 26, Color("e57373"))
-	var profit: float = r["beneficio"]
-	_line("Beneficio del día: %s €" % _money(profit), 32, Color("81c784") if profit >= 0.0 else Color("e57373"))
-	_line("Propinas para el personal: %s €" % _money(r["propinas_personal"]), 22, Color("b0bec5"))
+		_money_line(costs, _category(k), "−%s €" % _money(r["gastos"][k]), UiStyle.RED)
+	money.add_child(costs.get_parent())
+
+	var foot := PackedStringArray(["Propinas para el personal: %s €" % _money(r["propinas_personal"])])
 	var dishes: Dictionary = r["platos"]
 	if not dishes.is_empty():
 		var keys := dishes.keys()
@@ -83,16 +110,53 @@ func show_report(r: Dictionary) -> void:
 		var best: Array[String] = []
 		for k in keys.slice(0, 3):
 			best.append("%s (%d)" % [GameData.recipes[k]["nombre"], dishes[k]])
-		_line("Más vendidos: " + ", ".join(best), 22, Color("b0bec5"))
+		foot.append("Más vendidos: " + ", ".join(best))
+	_body.add_child(UiStyle.label("  ·  ".join(foot), 19, UiStyle.MUTED, 700, true))
 	show()
 
 
-func _line(text: String, size: int = 26, color: Color = Color.WHITE) -> void:
-	var label := Label.new()
-	label.text = text
-	label.add_theme_font_size_override("font_size", size)
-	label.add_theme_color_override("font_color", color)
-	_body.add_child(label)
+## Recuadro de una cifra: icono, rótulo, valor y nota.
+func _tile(icon_name: String, color: Color, caption: String, value: String, note: String) -> Control:
+	var panel := PanelContainer.new()
+	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	panel.add_theme_stylebox_override("panel", UiStyle.box(UiStyle.SOFT, 22, 18))
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 12)
+	panel.add_child(row)
+	row.add_child(UiStyle.icon_rect(icon_name, color, 36))
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", -4)
+	row.add_child(box)
+	box.add_child(UiStyle.label(caption, 18, UiStyle.MUTED, 700))
+	box.add_child(UiStyle.label(value, 30, UiStyle.NAVY, 900))
+	if note != "":
+		box.add_child(UiStyle.label(note, 16, UiStyle.FAINT, 700))
+	return panel
+
+
+## Columna de ingresos o de gastos. Devuelve la caja donde van las líneas.
+func _money_column(title: String, icon_name: String, color: Color) -> VBoxContainer:
+	var panel := PanelContainer.new()
+	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	panel.add_theme_stylebox_override("panel", UiStyle.box(UiStyle.PAPER, 22, 20, false, UiStyle.LINE, 2))
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 4)
+	panel.add_child(box)
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 8)
+	head.add_child(UiStyle.icon_rect(icon_name, color, 26))
+	head.add_child(UiStyle.label(title, 22, UiStyle.NAVY, 900))
+	box.add_child(head)
+	return box
+
+
+func _money_line(box: VBoxContainer, text: String, value: String, color: Color) -> void:
+	var row := HBoxContainer.new()
+	var name_label := UiStyle.label(text, 20, UiStyle.INK, 700)
+	name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(name_label)
+	row.add_child(UiStyle.label(value, 20, color, 800))
+	box.add_child(row)
 
 
 static func _category(key: String) -> String:
@@ -100,4 +164,4 @@ static func _category(key: String) -> String:
 
 
 static func _money(value: float) -> String:
-	return "%.2f" % value
+	return ("%.2f" % value).replace(".", ",")

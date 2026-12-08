@@ -15,8 +15,8 @@ signal build_requested(tab: String)
 const MODULES := {
 	"resumen": ["Resumen", "Cómo va el día y qué te queda por hacer."],
 	"carta": ["Carta y precios", "Qué platos ofreces y a qué precio."],
-	"pedidos": ["Despensa y pedidos", "Lo que tienes en la despensa y el pedido a los proveedores."],
-	"planificador": ["Horario", "Qué días abres y a qué horas."],
+	"pedidos": ["Despensa", "Lo que tienes en la despensa y el pedido a los proveedores."],
+	"planificador": ["Planificador", "Qué días abres y a qué horas."],
 	"personal": ["Personal", "Tu equipo y la gente que busca trabajo."],
 	"barrio": ["Barrio", "Licencia, competencia y clientela de la zona."],
 	"finanzas": ["Finanzas", "Ingresos, gastos y cómo van los últimos días."],
@@ -24,18 +24,23 @@ const MODULES := {
 ## Secciones que cambian solas con el tiempo y se refrescan mientras se miran.
 const LIVE_MODULES := ["resumen", "pedidos", "finanzas"]
 
-const BG := Color("1f2430")
-const CARD := Color("2a3140")
-const CARD_HI := Color("343d50")
-const TEXT := Color.WHITE
-const MUTED := Color("cfd8dc")
-const DIM := Color("90a4ae")
-const FAINT := Color("607d8b")
-const GOOD := Color("81c784")
-const WARN := Color("ffb74d")
-const BAD := Color("e57373")
-const ACCENT := Color("ffd54f")
-const BLUE := Color("3d7bd9")
+const DESK := UiStyle.DESK
+const CARD := UiStyle.DESK_CARD
+const CARD_HI := UiStyle.DESK_CARD_HI
+const TEXT := UiStyle.DESK_TEXT
+const MUTED := Color("d3dbe7")
+const DIM := UiStyle.DESK_MUTED
+const FAINT := Color("7f8aa0")
+const GOOD := Color("7fd18b")
+const WARN := Color("ffbe5c")
+const BAD := Color("ff7a7a")
+const ACCENT := UiStyle.YELLOW
+const BLUE := UiStyle.BLUE
+## Icono de cada sección.
+const MODULE_ICONS := {
+	"resumen": "home", "carta": "fork_knife", "pedidos": "box", "planificador": "calendar",
+	"personal": "people", "barrio": "pin", "finanzas": "coins",
+}
 
 var _tabs := {}
 var _badges := {}
@@ -54,12 +59,7 @@ var _refresh_left := 0.0
 
 
 func _ready() -> void:
-	var style := _box(BG, 18, 0)
-	style.border_color = Color("3b4a63")
-	style.set_border_width_all(6)
-	style.shadow_size = 24
-	style.shadow_color = Color(0, 0, 0, 0.5)
-	add_theme_stylebox_override("panel", style)
+	add_theme_stylebox_override("panel", UiStyle.box(DESK, 34, 0, true, Color("3a4664"), 4))
 	var margin := MarginContainer.new()
 	for side in ["left", "right", "top", "bottom"]:
 		margin.add_theme_constant_override("margin_" + side, 26)
@@ -68,49 +68,51 @@ func _ready() -> void:
 	column.add_theme_constant_override("separation", 18)
 	margin.add_child(column)
 
-	# Cabecera: título, si el tiempo corre y los botones de pausa y salir.
+	# Cabecera: «Oficina · Sede de gestión», si el tiempo corre, pausa y volver al local.
 	var header := HBoxContainer.new()
 	header.add_theme_constant_override("separation", 16)
 	column.add_child(header)
+	header.add_child(UiStyle.icon_badge("chart", UiStyle.YELLOW, UiStyle.YELLOW_INK, 76))
 	var heading := VBoxContainer.new()
 	heading.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	heading.add_theme_constant_override("separation", 0)
+	heading.add_theme_constant_override("separation", -2)
 	header.add_child(heading)
-	heading.add_child(_label("Ordenador del despacho", 36, TEXT, false))
-	_time_hint = _label("", 20, DIM, false)
+	var title_row := HBoxContainer.new()
+	title_row.add_theme_constant_override("separation", 14)
+	heading.add_child(title_row)
+	title_row.add_child(UiStyle.label("Oficina", 42, TEXT, 900))
+	title_row.add_child(UiStyle.chip("Sede de gestión", UiStyle.YELLOW, "", 20, Color(UiStyle.YELLOW, 0.2)))
+	_time_hint = UiStyle.label("", 20, DIM, 700)
 	heading.add_child(_time_hint)
-	_pause = _button("Pausar", "secundario", func(): Game.clock.toggle_pause(), Vector2(200, 72), 26)
+	_pause = _button("Pausar", "secundario", func(): Game.clock.toggle_pause(), Vector2(190, 68), 24)
+	_pause.icon = UiStyle.icon("pause")
+	_pause.add_theme_constant_override("icon_max_width", 26)
 	header.add_child(_pause)
-	header.add_child(_button("Levantarse", "primario", close, Vector2(220, 72), 28))
+	header.add_child(UiStyle.button("Volver al local", "blanco", close, Vector2(270, 68), 24, "chevron_left"))
 
 	var body := HBoxContainer.new()
-	body.add_theme_constant_override("separation", 24)
+	body.add_theme_constant_override("separation", 22)
 	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	column.add_child(body)
 
-	# Menú lateral: una pestaña por sección, con un aviso si algo necesita atención.
+	# Menú lateral: una pestaña por sección (la elegida, amarilla), con aviso si algo
+	# necesita atención.
 	var menu := VBoxContainer.new()
-	menu.add_theme_constant_override("separation", 8)
+	menu.add_theme_constant_override("separation", 10)
 	body.add_child(menu)
 	var group := ButtonGroup.new()
-	var n := 1
 	for id in MODULES:
 		var b := Button.new()
-		b.text = "  %d   %s" % [n, MODULES[id][0]]
+		b.text = MODULES[id][0]
+		b.icon = UiStyle.icon(MODULE_ICONS[id])
+		b.add_theme_constant_override("icon_max_width", 34)
+		b.add_theme_constant_override("h_separation", 14)
 		b.toggle_mode = true
 		b.button_group = group
-		b.focus_mode = Control.FOCUS_NONE
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		b.custom_minimum_size = Vector2(390, 76)
-		b.add_theme_font_size_override("font_size", 26)
-		b.add_theme_color_override("font_color", MUTED)
-		b.add_theme_color_override("font_pressed_color", TEXT)
-		b.add_theme_color_override("font_hover_color", TEXT)
-		b.add_theme_color_override("font_hover_pressed_color", TEXT)
-		b.add_theme_stylebox_override("normal", _box(Color(0, 0, 0, 0), 12, 0))
-		b.add_theme_stylebox_override("hover", _box(CARD, 12, 0))
-		b.add_theme_stylebox_override("pressed", _box(BLUE.darkened(0.35), 12, 0))
-		b.add_theme_stylebox_override("hover_pressed", _box(BLUE.darkened(0.25), 12, 0))
+		b.custom_minimum_size = Vector2(340, 70)
+		b.add_theme_font_size_override("font_size", 25)
+		UiStyle.style_tab(b, UiStyle.YELLOW, UiStyle.YELLOW_INK, CARD, MUTED)
 		b.pressed.connect(_show.bind(id))
 		var badge := Label.new()
 		badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -118,28 +120,32 @@ func _ready() -> void:
 		badge.anchor_right = 1.0
 		badge.anchor_top = 0.5
 		badge.anchor_bottom = 0.5
-		badge.offset_left = -52.0
+		badge.offset_left = -50.0
 		badge.offset_right = -12.0
-		badge.offset_top = -20.0
-		badge.offset_bottom = 20.0
+		badge.offset_top = -19.0
+		badge.offset_bottom = 19.0
 		badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		badge.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		badge.add_theme_font_size_override("font_size", 22)
+		badge.add_theme_font_override("font", UiStyle.font(900))
+		badge.add_theme_font_size_override("font_size", 20)
 		badge.hide()
 		b.add_child(badge)
 		menu.add_child(b)
 		_tabs[id] = b
 		_badges[id] = badge
-		n += 1
+	var keys := UiStyle.label("Teclas 1-7: secciones\nEsc: volver al local", 18, FAINT, 700)
+	keys.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	keys.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+	menu.add_child(keys)
 
 	# Contenido: título de la sección, para qué sirve y lo que tiene.
 	var right := VBoxContainer.new()
 	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	right.add_theme_constant_override("separation", 4)
+	right.add_theme_constant_override("separation", 2)
 	body.add_child(right)
-	_title = _label("", 34, TEXT, false)
+	_title = UiStyle.label("", 34, TEXT, 900)
 	right.add_child(_title)
-	_subtitle = _label("", 22, DIM)
+	_subtitle = _label("", 21, DIM)
 	right.add_child(_subtitle)
 	var gap := Control.new()
 	gap.custom_minimum_size = Vector2(0, 8)
@@ -154,15 +160,22 @@ func _ready() -> void:
 	_scroll.add_child(_content)
 	_target = _content
 
-	# Pie: lo que acaba de pasar y los atajos.
-	var footer := HBoxContainer.new()
-	column.add_child(footer)
-	_message = _label("", 22, GOOD, false)
-	_message.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	# Pie: lo que acaba de pasar.
+	_message = UiStyle.label("", 22, GOOD, 800)
 	_message.clip_text = true
-	footer.add_child(_message)
-	footer.add_child(_label("Teclas 1-7: secciones · Esc: levantarse", 18, FAINT, false))
+	column.add_child(_message)
 	hide()
+
+
+## Abre una sección concreta (desde la barra de abajo del juego).
+func show_module(id: String) -> void:
+	if MODULES.has(id):
+		_show(id)
+
+
+## Cuántas cosas urgentes o avisos hay pendientes (para el aviso de la barra de abajo).
+func pending_count() -> int:
+	return _todo_items().filter(func(i: Dictionary): return i["nivel"] != "info").size()
 
 
 func open() -> void:
@@ -233,6 +246,7 @@ func _show(id: String) -> void:
 func _update_header() -> void:
 	var paused := Game.clock.is_paused()
 	_pause.text = "Reanudar" if paused else "Pausar"
+	_pause.icon = UiStyle.icon("play" if paused else "pause")
 	_time_hint.text = "%s · %02d:%02d · %s" % [Calendar.short_text(Game.clock.get_day() - 1), Game.clock.get_hour(), Game.clock.get_minute(),
 			"tiempo en pausa" if paused else "el tiempo sigue corriendo mientras usas el ordenador"]
 	_time_hint.add_theme_color_override("font_color", ACCENT if paused else DIM)
@@ -311,10 +325,10 @@ func _todo_items() -> Array[Dictionary]:
 	elif sim.order_placed and not sim.ordering_automatic():
 		items.append(_todo("info", "Pedido en camino", "Llega %s." % sim.next_delivery_text(), "pedidos", "Ver despensa", _show.bind("pedidos")))
 	if not sim.open_today:
-		items.append(_todo("info", "Hoy no abres", "Los días y las horas se cambian en el Horario.", "planificador", "Ver horario", _show.bind("planificador")))
+		items.append(_todo("info", "Hoy no abres", "Los días y las horas se cambian en el Planificador.", "planificador", "Ver planificador", _show.bind("planificador")))
 	elif sim.last_entry_hour > sim.legal_last_entry:
 		items.append(_todo("aviso", "Hoy cierras más tarde de lo que permite la licencia", "Si pasa un inspector, te multará.",
-				"planificador", "Ver horario", _show.bind("planificador")))
+				"planificador", "Ver planificador", _show.bind("planificador")))
 	if not sim.barrio.is_empty():
 		var problems := sim.inspection_problems()
 		if not problems.is_empty():
@@ -353,17 +367,19 @@ func _todo_row(item: Dictionary) -> void:
 func _summary() -> void:
 	var sim := Game.sim
 	var f := sim.finances
+	var yesterday: Dictionary = sim.history.back() if not sim.history.is_empty() else {}
 	var stats := HBoxContainer.new()
 	stats.add_theme_constant_override("separation", 14)
 	_content.add_child(stats)
-	var today := f.total(f.income) - f.total(f.expenses)
-	_stat(stats, "Caja", HUD.format_money(f.money) + " €", "", GOOD if f.money >= 0.0 else BAD)
-	_stat(stats, "Hoy", ("+" if today >= 0.0 else "") + HUD.format_money(today) + " €",
-			"entra %s € · sale %s €" % [HUD.format_money(f.total(f.income)), HUD.format_money(f.total(f.expenses))], GOOD if today >= 0.0 else BAD)
-	_stat(stats, "Reputación", "%.1f / 5" % sim.average_stars(), "", ACCENT)
-	_stat(stats, "Clientes hoy", str(sim.day_stats["clientes_servidos"]), "se fueron sin comer: %d grupo(s)" % sim.day_stats["grupos_perdidos"], TEXT)
+	var sales := float(f.income.get("ventas", 0.0)) + float(f.income.get("barra", 0.0))
+	var served: int = sim.day_stats["clientes_servidos"]
+	_stat(stats, "coins", GOOD, "Ventas hoy", HUD.format_money(sales) + " €", _delta(sales, yesterday.get("ingresos", -1.0)))
+	_stat(stats, "people", Color("8cc0f5"), "Clientes hoy", str(served), _delta(served, yesterday.get("clientes", -1.0)))
+	_stat(stats, "star", ACCENT, "Reputación", ("%.1f / 5" % sim.average_stars()).replace(".", ","),
+			_delta(sim.average_stars(), yesterday.get("reputacion", -1.0), true))
+	_stat(stats, "bolt", UiStyle.ORANGE, "Energía", "%d %%" % roundi(sim.manager.energy), sim.manager.energy_word())
 
-	_card("Qué hacer ahora")
+	_card("Qué hacer ahora", "", "target")
 	var items := _todo_items()
 	var order := { "urgente": 0, "aviso": 1, "info": 2 }
 	items.sort_custom(func(a: Dictionary, b: Dictionary): return order[a["nivel"]] < order[b["nivel"]])
@@ -372,44 +388,221 @@ func _summary() -> void:
 	for item in items:
 		_todo_row(item)
 
-	_card("Tu restaurante")
-	var today_wd := Calendar.weekday(sim.day())
-	var now := "abierto, entra gente" if sim.is_open_for_new_customers() else "cerrado a clientes nuevos"
-	_line("Hoy: %s. Ahora mismo: %s." % [sim.schedule.describe(today_wd), now], 22, MUTED)
-	if not sim.barrio.is_empty():
-		var housing := "%s en propiedad (tasas %d €/día)" % [sim.property_local["nombre"], int(sim.fixed_costs["tasas"])] \
-				if not sim.property_local.is_empty() else "local de alquiler (%d €/día)" % int(sim.fixed_costs["alquiler"])
-		_line("%s · %s" % [sim.barrio["nombre"], housing], 22, MUTED)
-	_line("Carta: %d plato(s) · Mesas: %d" % [sim.menu.size(), sim.layout.tables.size()], 22, MUTED)
-	var by_role := []
+	_card("Planificador de apertura", "Define qué días abres y tu horario. Toca un interruptor para abrir o cerrar.", "calendar")
+	_card_action("Editar semana", "pencil", _show.bind("planificador"))
+	_week_strip()
+
+	var pair := HBoxContainer.new()
+	pair.add_theme_constant_override("separation", 14)
+	_content.add_child(pair)
+	var chart_card := _card("Ventas (últimos 7 días)", "", "chart", pair)
+	chart_card.get_parent().size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	chart_card.get_parent().size_flags_stretch_ratio = 1.1
+	var days := sim.history.slice(maxi(0, sim.history.size() - 6))
+	var values: Array[float] = []
+	var labels: Array[String] = []
+	for h in days:
+		values.append(float(h["ingresos"]))
+		labels.append(Calendar.short_text(int(h["dia"]) - 1).get_slice(" ", 0))
+	values.append(f.total(f.income))
+	labels.append("Hoy")
+	var week_total := 0.0
+	for v in values:
+		week_total += v
+	_line("%s €" % HUD.format_money(week_total), 34, TEXT)
+	var chart := BarChart.new()
+	chart.values = values
+	chart.labels = labels
+	chart.custom_minimum_size = Vector2(0, 230)
+	_target.add_child(chart)
+	if sim.history.is_empty():
+		_line("Cada día que cierres aparecerá aquí.", 18, FAINT)
+
+	var team_card := _card("Estado del equipo", "", "people", pair)
+	team_card.get_parent().size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	if sim.staff.is_empty():
+		_team_row("chef", "Tú, el gestor", "Lo haces todo: cocina, sala y pedidos", sim.manager.energy, "energía")
+		_line("Contrata a alguien para quitarte trabajo.", 20, DIM)
+	for s in sim.staff.slice(0, 4):
+		_team_row("chef" if s.rol == "cocina" else "user", s.nombre, s.rol_name(), s.moral, "ánimo")
+	if sim.staff.size() > 4:
+		_line("y %d más en Personal" % (sim.staff.size() - 4), 18, DIM)
+
+	if not sim.candidates.is_empty():
+		_card("Contratación recomendada", "Amplía tu equipo y mejora el servicio.", "user_plus")
+		_card_action("Ver candidatos", "chevron_right", _show.bind("personal"))
+		var cards := HBoxContainer.new()
+		cards.add_theme_constant_override("separation", 14)
+		_target.add_child(cards)
+		var ranked := range(sim.candidates.size())
+		ranked.sort_custom(func(a: int, b: int): return _best_role(sim.candidates[a])[1] > _best_role(sim.candidates[b])[1])
+		for i in ranked.slice(0, 2):
+			cards.add_child(_candidate_card(i))
+
+
+## "+8 %" frente a ayer (o "" si no hay con qué comparar).
+func _delta(now: float, before: float, absolute: bool = false) -> String:
+	if before < 0.0:
+		return ""
+	if absolute:
+		var diff := now - before
+		return ("%s%.1f frente a ayer" % ["↑ +" if diff >= 0.0 else "↓ ", diff]).replace(".", ",")
+	if before <= 0.0:
+		return ""
+	var pct := (now - before) / before * 100.0
+	return "%s%d %% frente a ayer" % ["↑ +" if pct >= 0.0 else "↓ ", roundi(pct)]
+
+
+## Los siete días de la semana con su interruptor y su horario.
+func _week_strip() -> void:
+	var sim := Game.sim
+	var today := Calendar.weekday(sim.day())
+	var strip := HBoxContainer.new()
+	strip.add_theme_constant_override("separation", 10)
+	_target.add_child(strip)
+	for wd in 7:
+		var d := sim.schedule.day(wd)
+		var col := PanelContainer.new()
+		col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		col.add_theme_stylebox_override("panel", UiStyle.box(CARD_HI if wd != today else Color("41507a"), 16, 10))
+		var box := VBoxContainer.new()
+		box.add_theme_constant_override("separation", 6)
+		box.alignment = BoxContainer.ALIGNMENT_CENTER
+		col.add_child(box)
+		var name := UiStyle.label(Calendar.WEEKDAYS[wd].capitalize().substr(0, 3), 22, TEXT if d["abierto"] else FAINT, 900)
+		name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		box.add_child(name)
+		var toggle := CheckButton.new()
+		toggle.button_pressed = d["abierto"]
+		toggle.focus_mode = Control.FOCUS_NONE
+		toggle.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		toggle.toggled.connect(func(_on: bool):
+			sim.schedule.toggle(wd)
+			_refresh_today()
+			_show("resumen"))
+		box.add_child(toggle)
+		var hours := UiStyle.label("%02d:00\n–\n%02d:00" % [int(d["desde"]), int(d["hasta"]) % 24] if d["abierto"] else "Cerrado", 20,
+				MUTED if d["abierto"] else FAINT, 800)
+		hours.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		box.add_child(hours)
+		strip.add_child(col)
+
+
+func _team_row(icon_name: String, name: String, role: String, value: float, what: String) -> void:
+	var row := _sub_panel().get_child(0) as HBoxContainer
+	row.add_child(UiStyle.icon_badge(icon_name, Color("fff1d6"), Color("b26a00"), 54))
+	var info := VBoxContainer.new()
+	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	info.add_theme_constant_override("separation", -2)
+	info.add_child(UiStyle.label(name, 24, TEXT, 800))
+	info.add_child(UiStyle.label(role, 18, DIM, 700))
+	row.add_child(info)
+	var face := "smile" if value >= 60.0 else ("neutral" if value >= 40.0 else "sad")
+	var color := GOOD if value >= 60.0 else (WARN if value >= 40.0 else BAD)
+	row.add_child(UiStyle.icon_rect(face, color, 34))
+	var bar := UiStyle.bar(value, 100.0, color, 110, 14, Color("1b2232"))
+	bar.tooltip_text = "%s %d" % [what, roundi(value)]
+	row.add_child(bar)
+	row.add_child(_fixed_label(str(roundi(value)), 22, TEXT, 40))
+
+
+## El puesto que mejor le iría a un candidato y su aptitud: [rol, aptitud].
+func _best_role(c: Dictionary) -> Array:
+	var probe := StaffMember.new({ "nombre": c["nombre"], "puesto": StaffMember.ROLE_WAITER, "velocidad": c["velocidad"], "trato": c["trato"],
+			"habilidad": c["habilidad"], "salario_dia": c["salario_dia"] }, 0, Vector2i.ZERO)
+	var best := "sala"
 	for rol in StaffMember.ROLES:
-		var n := sim.staff.filter(func(s: StaffMember): return s.rol == rol).size()
-		if n > 0:
-			by_role.append("%d en %s" % [n, StaffMember.ROLES[rol][0].to_lower()])
-	_line("Personal: " + (", ".join(by_role) if not by_role.is_empty() else "nadie; cocinas, atiendes, limpias y pides tú"), 22, MUTED)
-	if sim.population != null:
-		var known := 0
-		var regulars := 0
-		for nb in sim.population.neighbors:
-			if nb.visits > 0:
-				known += 1
-			if nb.is_regular():
-				regulars += 1
-		_line("Vecinos que ya os conocen: %d de %d · Habituales: %d" % [known, sim.population.neighbors.size(), regulars], 22, MUTED)
+		if probe.aptitude(rol) > probe.aptitude(best):
+			best = rol
+	return [best, probe.aptitude(best)]
 
 
-func _stat(parent: Container, title: String, value: String, note: String, color: Color) -> void:
+## Tarjeta blanca de un candidato (como en la maqueta).
+func _candidate_card(index: int) -> Control:
+	var sim := Game.sim
+	var c: Dictionary = sim.candidates[index]
+	var best := _best_role(c)
 	var panel := PanelContainer.new()
 	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	panel.add_theme_stylebox_override("panel", _box(CARD, 14, 16))
+	panel.add_theme_stylebox_override("panel", UiStyle.box(UiStyle.PAPER, 22, 20, true))
 	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 0)
+	box.add_theme_constant_override("separation", 8)
 	panel.add_child(box)
-	box.add_child(_label(title, 20, DIM, false))
-	box.add_child(_label(value, 34, color, false))
+	var top := HBoxContainer.new()
+	top.add_theme_constant_override("separation", 12)
+	box.add_child(top)
+	top.add_child(UiStyle.icon_badge("chef" if best[0] == "cocina" else "user", Color("e7f0fc"), UiStyle.BLUE_DARK, 60))
+	var names := VBoxContainer.new()
+	names.add_theme_constant_override("separation", -4)
+	names.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	names.add_child(UiStyle.label(c["nombre"], 28, UiStyle.NAVY, 900))
+	names.add_child(UiStyle.label(StaffMember.ROLES[best[0]][0], 20, UiStyle.MUTED, 700))
+	top.add_child(names)
+	top.add_child(UiStyle.chip(str(roundi(best[1])), UiStyle.YELLOW_DARK, "star_outline", 22, Color("fff4d6")))
+	box.add_child(UiStyle.label("Velocidad %d · Trato %d · Habilidad %d" % [c["velocidad"], c["trato"], c["habilidad"]], 19, UiStyle.INK, 700))
+	var bottom := HBoxContainer.new()
+	box.add_child(bottom)
+	var pay := UiStyle.label("%d €/día" % int(c["salario_dia"]), 26, UiStyle.NAVY, 900)
+	pay.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bottom.add_child(pay)
+	var problem := sim.hire_problem(index)
+	var hire := UiStyle.button("Contratar", "amarillo", func():
+		var result := sim.hire(index)
+		_notify(result if result != "" else "%s se incorpora al equipo." % c["nombre"], WARN if result != "" else GOOD)
+		_show(_current), Vector2(170, 56), 22)
+	hire.disabled = problem != ""
+	hire.tooltip_text = problem
+	bottom.add_child(hire)
+	return panel
+
+
+func _stat(parent: Container, icon_name: String, color: Color, title: String, value: String, note: String) -> void:
+	var panel := PanelContainer.new()
+	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	panel.add_theme_stylebox_override("panel", UiStyle.box(CARD, 20, 18))
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 12)
+	panel.add_child(row)
+	row.add_child(UiStyle.icon_rect(icon_name, color, 44))
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", -4)
+	row.add_child(box)
+	box.add_child(UiStyle.label(title, 19, DIM, 800))
+	box.add_child(UiStyle.label(value, 32, TEXT, 900))
 	if note != "":
-		box.add_child(_label(note, 17, FAINT))
+		var good := not note.begins_with("↓")
+		box.add_child(UiStyle.label(note, 16, (GOOD if good else BAD) if note.begins_with("↑") or note.begins_with("↓") else FAINT, 800))
 	parent.add_child(panel)
+
+
+## Gráfica de barras sencilla (ventas por día): la barra más alta, en amarillo.
+class BarChart extends Control:
+	var values: Array[float] = []
+	var labels: Array[String] = []
+
+	func _draw() -> void:
+		var font := UiStyle.font(800)
+		var bottom := size.y - 30.0
+		var top := 10.0
+		var top_value := 1.0
+		for v in values:
+			top_value = maxf(top_value, v)
+		var n := maxi(values.size(), 1)
+		var slot := size.x / n
+		var best := values.find(top_value) if not values.is_empty() else -1
+		draw_line(Vector2(0, bottom), Vector2(size.x, bottom), Color(1, 1, 1, 0.12), 2.0)
+		for i in values.size():
+			var h := (bottom - top) * values[i] / top_value
+			var w := minf(54.0, slot * 0.55)
+			var x := slot * i + (slot - w) / 2.0
+			var style := UiStyle.box(UiStyle.YELLOW if i == best and values[i] > 0.0 else Color("8cc0f5"), 8, 0)
+			style.corner_radius_bottom_left = 2
+			style.corner_radius_bottom_right = 2
+			if h > 2.0:
+				draw_style_box(style, Rect2(x, bottom - h, w, h))
+			var text: String = labels[i] if i < labels.size() else ""
+			var tw := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x
+			draw_string(font, Vector2(slot * i + (slot - tw) / 2.0, size.y - 6.0), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, UiStyle.DESK_MUTED)
 
 
 # --- Carta --------------------------------------------------------------------
@@ -420,7 +613,7 @@ func _menu_module() -> void:
 	var on_menu: Array = sim.recipes.keys().filter(func(id: String): return sim.menu.has(id))
 	var others: Array = sim.recipes.keys().filter(func(id: String): return not sim.menu.has(id))
 
-	_card("Tu carta · %d plato(s)" % on_menu.size(), "Cambia el precio con − y +. El margen es lo que te queda de cada plato después de pagar los ingredientes.")
+	_card("Tu carta · %d plato(s)" % on_menu.size(), "Cambia el precio con − y +. El margen es lo que te queda de cada plato después de pagar los ingredientes.", "fork_knife")
 	if on_menu.is_empty():
 		_line("Aún no tienes platos: añade alguno de la lista de abajo. Sin carta no puedes abrir.", 22, WARN)
 	else:
@@ -430,13 +623,13 @@ func _menu_module() -> void:
 		for id in on_menu:
 			_dish_row(id)
 
-	_card("Añadir platos", "Al añadir un plato, sus ingredientes pasan solos a tu lista de la compra.")
+	_card("Añadir platos", "Al añadir un plato, sus ingredientes pasan solos a tu lista de la compra.", "plus")
 	if others.is_empty():
 		_line("Ya tienes todos los platos en la carta.", 22, GOOD)
 	for id in others:
 		_new_dish_row(id)
 
-	_card("Equipo de cocina", "Cada plato necesita su equipo (fuego, horno, plancha, nevera). Más equipo = más platos a la vez y más rápido.")
+	_card("Equipo de cocina", "Cada plato necesita su equipo (fuego, horno, plancha, nevera). Más equipo = más platos a la vez y más rápido.", "chef")
 	var tags: PackedStringArray = []
 	for tag in sim.layout.kitchen_tags:
 		tags.append("%s ×%d" % [tag, sim.layout.kitchen_tags[tag]])
@@ -525,7 +718,7 @@ func _fair_price(id: String) -> float:
 
 func _orders_module() -> void:
 	var sim := Game.sim
-	_card("Pedido a los proveedores")
+	_card("Pedido a los proveedores", "", "cart")
 	if sim.ordering_automatic():
 		var text := "Los pedidos llegan solos cada día a las %02d:00." % RestaurantSim.RESTOCK_HOUR
 		if sim.purchase_discount() > 0.0:
@@ -555,7 +748,7 @@ func _orders_module() -> void:
 			row.add_child(_button("Hacer el pedido · %d €" % roundi(sim.order_cost()), "primario", _place_order, Vector2(340, 64), 24))
 		_line("Con alguien en Compras (en Personal) los pedidos se hacen solos y salen más baratos.", 18, FAINT)
 
-	_card("Cuánto compras", "Se compra lo justo para estas raciones de cada plato de tu carta. Abajo puedes afinar cada ingrediente.")
+	_card("Cuánto compras", "Se compra lo justo para estas raciones de cada plato de tu carta. Abajo puedes afinar cada ingrediente.", "coins")
 	var portions := _row()
 	portions.add_child(_fixed_label("Raciones por plato", 24, TEXT, 320))
 	portions.add_child(_stepper("%d raciones" % sim.portions, 260,
@@ -566,7 +759,7 @@ func _orders_module() -> void:
 				sim.set_portions(sim.portions + 5)
 				_show("pedidos"), not sim.menu.is_empty()))
 
-	_card("Despensa", "Lo que tienes ahora y lo que quieres tener después de cada pedido.")
+	_card("Despensa", "Lo que tienes ahora y lo que quieres tener después de cada pedido.", "box")
 	if sim.menu.is_empty():
 		_line("Aún no hay carta: añade platos en «Carta y precios» y aquí saldrán los ingredientes que necesitas.", 22, WARN)
 	var head := _row()
@@ -613,7 +806,7 @@ func _stock_row(id: String) -> void:
 func _planner_module() -> void:
 	var sim := Game.sim
 	var today := Calendar.weekday(sim.day())
-	_card("Esta semana")
+	_card("Esta semana", "", "calendar")
 	_line("Abres %d día(s), %d horas en total. Hoy: %s." % [sim.schedule.open_days(), sim.schedule.weekly_hours(),
 			sim.schedule.describe(today).to_lower()], 24, TEXT)
 	_line("Un día cerrado no trae clientes, pero sigues pagando alquiler o tasas, suministros y sueldos.", 20, DIM)
@@ -627,7 +820,7 @@ func _planner_module() -> void:
 	if over > 0:
 		_line("%d día(s) pasan de la hora que permite la licencia (las %02d:00): si viene un inspector, multa." % [over, sim.legal_last_entry % 24], 20, WARN)
 
-	_card("Día a día", "Toca el interruptor para abrir o cerrar un día. «Abre» es la hora de apertura y «Hasta», la última hora a la que entra gente.")
+	_card("Día a día", "Toca el interruptor para abrir o cerrar un día. «Abre» es la hora de apertura y «Hasta», la última hora a la que entra gente.", "clock")
 	var normal := 0.0
 	for h in sim.demand.groups_per_hour:
 		normal += sim.demand.groups_per_hour[h]
@@ -637,7 +830,7 @@ func _planner_module() -> void:
 	for wd in 7:
 		_planner_row(wd, wd == today, normal)
 
-	_card("Horarios rápidos", "Se aplican a todos los días que abres.")
+	_card("Horarios rápidos", "Se aplican a todos los días que abres.", "bolt")
 	var presets := _row()
 	for p in [["Mediodía · 13 a 16", 13, 16], ["Comidas y cenas · 13 a 23", 13, 23], ["Todo el día · 10 a 23", 10, 23]]:
 		presets.add_child(_button(p[0], "secundario", _apply_preset.bind(p[1], p[2], p[0]), Vector2(0, 56), 20))
@@ -710,12 +903,12 @@ func _shift(wd: int, kind: String, delta: int) -> void:
 func _staff_module() -> void:
 	var sim := Game.sim
 	var total := sim.layout.cook_stations.size() + sim.layout.waiter_homes.size()
-	_card("Tu equipo · %d de %d puestos" % [sim.staff.size(), total], "Elige a qué se dedica cada uno: la aptitud (0-100) sale de sus características.")
+	_card("Tu equipo · %d de %d puestos" % [sim.staff.size(), total], "Elige a qué se dedica cada uno: la aptitud (0-100) sale de sus características.", "people")
 	if sim.staff.is_empty():
 		_line("Aún no tienes a nadie: cocinas, atiendes, limpias y pides tú. Contrata a alguien de abajo para quitarte trabajo.", 22, ACCENT)
 	for s in sim.staff:
 		_staff_row(s)
-	_card("Buscan trabajo hoy", "Cada día vienen candidatos nuevos.")
+	_card("Buscan trabajo hoy", "Cada día vienen candidatos nuevos.", "user_plus")
 	if sim.candidates.is_empty():
 		_line("Hoy no hay nadie. Mañana habrá candidatos nuevos.", 22, DIM)
 	for i in sim.candidates.size():
@@ -802,8 +995,8 @@ func _district_module() -> void:
 		return
 	var rules := sim.rules
 	var mix := sim.clientele_mix()  # También pone al día el reparto frente a los rivales.
-	_card("Licencia y vecinos")
-	_line("Hoy: %s. Los días y las horas se cambian en el Horario." % sim.schedule.describe(Calendar.weekday(sim.day())).to_lower(), 22, MUTED)
+	_card("Licencia y vecinos", "", "receipt")
+	_line("Hoy: %s. Los días y las horas se cambian en el Planificador." % sim.schedule.describe(Calendar.weekday(sim.day())).to_lower(), 22, MUTED)
 	_line(String(rules.get("texto", "")), 22, MUTED)
 	if sim.open_today and sim.last_entry_hour > sim.legal_last_entry:
 		_line("Hoy abres más tarde de lo que permite la licencia: si pasa un inspector, te multará.", 22, WARN)
@@ -816,22 +1009,22 @@ func _district_module() -> void:
 	else:
 		_line("Si hoy viniera un inspector, no encontraría nada.", 22, GOOD)
 
-	_card("Competencia")
+	_card("Competencia", "", "trophy")
 	for r in sim.competition.rivals:
 		var row := _row()
 		row.add_child(_fixed_label(r["nombre"], 22, TEXT, 330))
 		row.add_child(_fixed_label(r["tipo"], 20, DIM, 260))
 		row.add_child(_fixed_label("precios " + _price_word(float(r["precio"])), 20, DIM, 200))
-		row.add_child(_fixed_label("%.1f ★" % float(r["nota"]), 22, ACCENT, 0))
-	_line("Tú: %.1f ★ y precios %s. Te eligen un %d %% de los vecinos que salen a comer." % [
+		row.add_child(_fixed_label(("%.1f / 5" % float(r["nota"])).replace(".", ","), 22, ACCENT, 0))
+	_line("Tú: %.1f / 5 y precios %s. Te eligen un %d %% de los vecinos que salen a comer." % [
 			sim.average_stars(), _price_word(sim.menu_price_ratio()), roundi(float(sim.market["vecinos"]["share"]) * 100.0)], 22, MUTED)
 
-	_card("Clientela")
+	_card("Clientela", "", "people")
 	var place := "Local en %s" % sim.property_local.get("calle", "").to_lower() if not sim.property_local.is_empty() else "Tu local"
 	_line("%s · visibilidad %d %% · %s." % [place, roundi(sim.visibility * 100.0), sim.barrio.get("transporte", {}).get("texto", "")], 22, MUTED)
 	_line("Más o menos %d de cada 10 clientes vienen de fuera del barrio: no repiten, pero su opinión cuenta para la reputación." % roundi(float(mix["parte_de_paso"]) * 10.0), 22, MUTED)
 
-	_card("Próximos días")
+	_card("Próximos días", "", "calendar")
 	var normal := 0.0
 	for h in sim.demand.groups_per_hour:
 		normal += sim.demand.groups_per_hour[h]
@@ -867,7 +1060,7 @@ static func _demand_word(ratio: float) -> String:
 func _finances_module() -> void:
 	var sim := Game.sim
 	var f := sim.finances
-	_card("Hoy, hasta ahora")
+	_card("Hoy, hasta ahora", "", "coins")
 	var columns := _row(40)
 	for side in [[f.income, "Entra", GOOD], [f.expenses, "Sale", BAD]]:
 		var box := VBoxContainer.new()
@@ -885,7 +1078,7 @@ func _finances_module() -> void:
 	var balance := f.total(f.income) - f.total(f.expenses)
 	_line("Balance del día: %s%s €" % ["+" if balance >= 0.0 else "", _euros(balance)], 26, GOOD if balance >= 0.0 else BAD)
 
-	_card("Gastos fijos de cada día", "Se pagan al cerrar el día, abras o no.")
+	_card("Gastos fijos de cada día", "Se pagan al cerrar el día, abras o no.", "receipt")
 	var fixed := 0.0
 	for k in sim.fixed_costs:
 		fixed += float(sim.fixed_costs[k])
@@ -900,7 +1093,7 @@ func _finances_module() -> void:
 	wages_row.add_child(_fixed_label(_euros(wages) + " €", 22, MUTED, 0))
 	_line("Total: %s € al día, sin contar la comida que compras." % _euros(fixed + wages), 22, TEXT)
 
-	_card("Últimos días")
+	_card("Últimos días", "", "chart")
 	if sim.history.is_empty():
 		_line("Aún no se ha cerrado ningún día. Aquí verás cómo va cada uno.", 22, DIM)
 		return
@@ -917,42 +1110,60 @@ func _finances_module() -> void:
 		var profit := float(h["beneficio"])
 		row.add_child(_fixed_label(("+" if profit >= 0.0 else "") + _euros(profit) + " €", 22, GOOD if profit >= 0.0 else BAD, 170))
 		row.add_child(_fixed_label(str(h["clientes"]), 22, MUTED, 130))
-		row.add_child(_fixed_label("%.1f ★" % float(h["reputacion"]), 22, ACCENT, 0))
+		row.add_child(_fixed_label(("%.1f / 5" % float(h["reputacion"])).replace(".", ","), 22, ACCENT, 0))
 
 
 # --- Piezas de la interfaz ----------------------------------------------------------
 
 func _box(color: Color, radius: int, padding: int) -> StyleBoxFlat:
-	var style := StyleBoxFlat.new()
-	style.bg_color = color
-	style.set_corner_radius_all(radius)
-	style.content_margin_left = padding
-	style.content_margin_right = padding
-	style.content_margin_top = padding * 0.7
-	style.content_margin_bottom = padding * 0.7
-	return style
+	return UiStyle.box(color, radius, padding)
 
 
-## Abre una tarjeta (con título y nota opcionales): las líneas siguientes van dentro.
-func _card(title: String = "", note: String = "") -> VBoxContainer:
+var _card_header: HBoxContainer
+
+
+## Abre una tarjeta (con icono, título y nota opcionales): las líneas siguientes van
+## dentro. `parent`: dónde ponerla (por defecto, el contenido).
+func _card(title: String = "", note: String = "", icon_name: String = "", parent: Container = null) -> VBoxContainer:
 	var panel := PanelContainer.new()
-	panel.add_theme_stylebox_override("panel", _box(CARD, 14, 20))
+	panel.add_theme_stylebox_override("panel", UiStyle.box(CARD, 22, 22))
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 10)
 	panel.add_child(box)
-	_content.add_child(panel)
+	(parent if parent != null else _content).add_child(panel)
 	_target = box
+	_card_header = null
 	if title != "":
-		box.add_child(_label(title, 26, TEXT, false))
-	if note != "":
+		_card_header = HBoxContainer.new()
+		_card_header.add_theme_constant_override("separation", 12)
+		box.add_child(_card_header)
+		if icon_name != "":
+			_card_header.add_child(UiStyle.icon_rect(icon_name, TEXT, 32))
+		var heading := VBoxContainer.new()
+		heading.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		heading.add_theme_constant_override("separation", -2)
+		_card_header.add_child(heading)
+		heading.add_child(UiStyle.label(title, 27, TEXT, 900))
+		if note != "":
+			heading.add_child(_label(note, 19, DIM))
+	elif note != "":
 		box.add_child(_label(note, 19, DIM))
 	return box
+
+
+## Botón a la derecha del título de la última tarjeta.
+func _card_action(text: String, icon_name: String, action: Callable) -> void:
+	if _card_header == null:
+		return
+	var b := UiStyle.button(text, "oscuro", action, Vector2(0, 52), 20, icon_name)
+	b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_card_header.add_child(b)
 
 
 ## Fila con fondo dentro de la tarjeta (para personas y tareas).
 func _sub_panel() -> PanelContainer:
 	var panel := PanelContainer.new()
-	panel.add_theme_stylebox_override("panel", _box(CARD_HI, 12, 14))
+	panel.add_theme_stylebox_override("panel", UiStyle.box(CARD_HI, 16, 16))
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 14)
 	panel.add_child(row)
@@ -972,11 +1183,8 @@ func _line(text: String, font_size: int = 24, color: Color = TEXT) -> void:
 
 
 func _label(text: String, font_size: int, color: Color, wrap: bool = true) -> Label:
-	var label := Label.new()
-	label.text = text
-	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if wrap else TextServer.AUTOWRAP_OFF
-	label.add_theme_font_size_override("font_size", font_size)
-	label.add_theme_color_override("font_color", color)
+	var label := UiStyle.label(text, font_size, color, 800 if font_size >= 26 else 700, wrap)
+	label.vertical_alignment = VERTICAL_ALIGNMENT_TOP if wrap else VERTICAL_ALIGNMENT_CENTER
 	return label
 
 
@@ -990,39 +1198,25 @@ func _fixed_label(text: String, font_size: int, color: Color, width: float) -> L
 
 ## Etiqueta de color (estado de un plato, nivel de un aviso...).
 func _chip(text: String, color: Color) -> Label:
-	var chip := _label(text, 18, color, false)
+	var chip := UiStyle.label(text, 18, color, 800)
 	chip.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	chip.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	chip.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	var style := _box(Color(color, 0.16), 10, 12)
+	var style := UiStyle.box(Color(color, 0.16), 12, 12)
 	style.content_margin_top = 4
 	style.content_margin_bottom = 4
 	chip.add_theme_stylebox_override("normal", style)
 	return chip
 
 
-## Botón con estilo: primario (azul), secundario, plano o peligro.
+## Botón con estilo: primario (amarillo), secundario, plano o peligro.
 func _button(text: String, kind: String, action: Callable, min_size: Vector2 = Vector2(0, 52), font_size: int = 22) -> Button:
-	var b := Button.new()
-	b.text = text
-	b.focus_mode = Control.FOCUS_NONE
-	b.custom_minimum_size = min_size
-	b.add_theme_font_size_override("font_size", font_size)
+	var b := UiStyle.button(text, "", action, min_size, font_size)
 	_style_button(b, kind)
-	if action.is_valid():
-		b.pressed.connect(action)
 	return b
 
 
 func _style_button(b: Button, kind: String) -> void:
-	var bg: Color = { "primario": BLUE, "secundario": Color("4b5875"), "plano": Color("3a4356"), "peligro": Color("c0504d") }.get(kind, CARD_HI)
-	b.add_theme_stylebox_override("normal", _box(bg, 10, 16))
-	b.add_theme_stylebox_override("hover", _box(bg.lightened(0.12), 10, 16))
-	b.add_theme_stylebox_override("pressed", _box(bg.darkened(0.15), 10, 16))
-	b.add_theme_stylebox_override("disabled", _box(Color(bg, 0.35), 10, 16))
-	for state in ["font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color"]:
-		b.add_theme_color_override(state, TEXT)
-	b.add_theme_color_override("font_disabled_color", FAINT)
+	UiStyle.style_button(b, { "primario": "amarillo", "secundario": "oscuro", "plano": "oscuro_plano", "peligro": "rojo" }.get(kind, "oscuro"))
 
 
 ## Valor con − y + a los lados.
@@ -1043,15 +1237,7 @@ func _stepper(text: String, width: float, on_minus: Callable, on_plus: Callable,
 
 
 func _bar(value: float, max_value: float, color: Color, width: float) -> ProgressBar:
-	var bar := ProgressBar.new()
-	bar.max_value = max_value
-	bar.value = clampf(value, 0.0, max_value)
-	bar.show_percentage = false
-	bar.custom_minimum_size = Vector2(width, 18)
-	bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	bar.add_theme_stylebox_override("background", _box(Color("1b202b"), 9, 0))
-	bar.add_theme_stylebox_override("fill", _box(color, 9, 0))
-	return bar
+	return UiStyle.bar(value, max_value, color, width, 16, Color("1b2232"))
 
 
 static func _euros(value: float) -> String:

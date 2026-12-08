@@ -16,22 +16,35 @@ func _ready() -> void:
 
 func add(text: String, cell: Vector2i) -> void:
 	var b := Button.new()
-	b.text = text
-	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	b.add_theme_font_size_override("font_size", 28)
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.13, 0.16, 0.2, 0.96)
-	style.set_corner_radius_all(14)
-	style.border_color = Color("ffd54f")
-	style.border_width_left = 8
-	style.content_margin_left = 20
-	style.content_margin_right = 20
+	b.focus_mode = Control.FOCUS_NONE
+	b.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	var style := UiStyle.box(Color(1, 1, 1, 0.97), 30, 16, true, UiStyle.LINE, 2)
+	style.content_margin_left = 12
+	style.content_margin_right = 22
 	style.content_margin_top = 10
 	style.content_margin_bottom = 10
-	for state in ["normal", "hover", "pressed", "focus"]:
+	var hover := style.duplicate() as StyleBoxFlat
+	hover.bg_color = UiStyle.CREAM
+	for state in ["normal", "focus"]:
 		b.add_theme_stylebox_override(state, style)
-	for color_name in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
-		b.add_theme_color_override(color_name, Color.WHITE)
+	for state in ["hover", "pressed"]:
+		b.add_theme_stylebox_override(state, hover)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 14)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.add_child(row)
+	row.add_child(UiStyle.icon_badge("bell", UiStyle.YELLOW, UiStyle.YELLOW_INK, 48))
+	var label := UiStyle.label(text, 24, UiStyle.NAVY, 800)
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(label)
+	row.add_child(UiStyle.icon_rect("chevron_right", UiStyle.FAINT, 26))
+	# El botón no calcula el tamaño de lo que lleva dentro: se lo damos.
+	var fit := func():
+		b.custom_minimum_size = row.get_combined_minimum_size() + Vector2(style.content_margin_left + style.content_margin_right,
+				style.content_margin_top + style.content_margin_bottom)
+		row.position = Vector2(style.content_margin_left, style.content_margin_top)
+	row.minimum_size_changed.connect(fit)
+	fit.call()
 	b.pressed.connect(func():
 		pressed.emit(cell)
 		b.queue_free())

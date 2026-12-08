@@ -1,6 +1,10 @@
 class_name HUD
 extends CanvasLayer
-## HUD: fecha y hora, velocidad, dinero, reputación, estado de la sala e informe diario.
+## HUD con la estética del juego: arriba, píldoras blancas (fecha y hora, velocidad,
+## dinero, reputación, energía); debajo, el estado del servicio y lo que hace el gestor;
+## abajo, la barra de navegación (Construir, Personal, Carta, Oficina, Barrio).
+## Personal, Carta, Oficina y Barrio mandan al gestor al ordenador del despacho y abren
+## esa sección al llegar (las gestiones se hacen en persona).
 
 @onready var time_label: Label = %TimeLabel
 @onready var money_label: Label = %MoneyLabel
@@ -14,7 +18,7 @@ extends CanvasLayer
 @onready var toasts: Toasts = %Toasts
 @onready var top_bar: Control = $TopBar
 @onready var bottom_bar: Control = $BottomBar
-## Modo construcción: botón de la barra de arriba y panel con el catálogo.
+## Modo construcción: botón de la barra de abajo y panel con el catálogo.
 var build_button: Button
 var build_panel: BuildPanel
 @onready var speed_buttons := {
@@ -24,8 +28,31 @@ var build_panel: BuildPanel
 	4: %Speed4Button,
 }
 
+## Barra de abajo: id -> [texto, icono, sección del ordenador ("" = Construir)].
+const NAV := [
+	["construir", "Construir", "hammer", ""],
+	["personal", "Personal", "people", "personal"],
+	["carta", "Carta", "cloche", "carta"],
+	["oficina", "Oficina", "chart", "resumen"],
+	["barrio", "Barrio", "pin", "barrio"],
+]
+
+var _energy_label: Label
+var _status_row: HBoxContainer
+var _service_chip: PanelContainer
+var _manager_pill: PanelContainer
+var _nav_buttons := {}
+var _office_badge: Label
+## Sección del ordenador que se abrirá cuando el gestor llegue a él.
+var _pending_module := ""
+var _badge_left := 0.0
+
 
 func _ready() -> void:
+	top_bar.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
+	_build_top_row()
+	_build_status_row()
+	_build_nav()
 	for speed in speed_buttons:
 		speed_buttons[speed].pressed.connect(Game.clock.set_speed.bind(speed))
 	Game.clock.speed_changed.connect(_on_speed_changed)
@@ -37,17 +64,175 @@ func _ready() -> void:
 	computer.closed.connect(_on_panel_closed)
 	dialogue.closed.connect(_on_dialogue_closed)
 	_on_speed_changed(Game.clock.speed)
-	build_button = Button.new()
-	build_button.text = "Construir"
-	build_button.custom_minimum_size = Vector2(190, 72)
-	build_button.add_theme_font_size_override("font_size", 30)
-	var row := %Speed4Button.get_parent()
-	row.add_child(build_button)
-	row.move_child(build_button, %Speed4Button.get_index() + 1)
 	build_panel = BuildPanel.new()
 	build_panel.visible = false
 	add_child(build_panel)
 	move_child(build_panel, top_bar.get_index())
+	rotate_hint.add_theme_stylebox_override("panel", UiStyle.box(UiStyle.CREAM, 0, 0))
+	rotate_hint.get_node("Label").add_theme_color_override("font_color", UiStyle.NAVY)
+
+
+## Fila de arriba: fecha, velocidades, dinero, reputación y energía en píldoras.
+func _build_top_row() -> void:
+	var row: HBoxContainer = %Row
+	_pillify(time_label, "calendar", UiStyle.BLUE)
+	var icons := { 0: "pause", 1: "play", 2: "ff", 4: "fff" }
+	for speed in speed_buttons:
+		var b: Button = speed_buttons[speed]
+		b.text = ""
+		b.icon = UiStyle.icon(icons[speed])
+		b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		b.expand_icon = false
+		b.add_theme_constant_override("icon_max_width", 34)
+		UiStyle.style_tab(b, UiStyle.BLUE, Color.WHITE, Color("5d6f91"), Color("e8eef8"))
+	# Lo que hace el gestor baja a la segunda fila.
+	row.remove_child(info_label)
+	var spacer := Control.new()
+	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(spacer)
+	row.move_child(spacer, money_label.get_index())
+	_pillify(money_label, "money", UiStyle.GREEN)
+	_pillify(rating_label, "star", UiStyle.YELLOW_DARK)
+	_energy_label = Label.new()
+	row.add_child(_energy_label)
+	_pillify(_energy_label, "bolt", UiStyle.ORANGE)
+
+
+## Mete una etiqueta de la barra en una píldora blanca con su icono.
+func _pillify(label: Label, icon_name: String, color: Color) -> void:
+	var row := label.get_parent()
+	var index := label.get_index()
+	row.remove_child(label)
+	var pill := PanelContainer.new()
+	pill.add_theme_stylebox_override("panel", UiStyle.box(UiStyle.PAPER, 30, 22, true, UiStyle.LINE, 2))
+	pill.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var inner := HBoxContainer.new()
+	inner.add_theme_constant_override("separation", 10)
+	pill.add_child(inner)
+	inner.add_child(UiStyle.icon_rect(icon_name, color, 36))
+	label.add_theme_font_override("font", UiStyle.font(800))
+	label.add_theme_font_size_override("font_size", 30)
+	label.add_theme_color_override("font_color", UiStyle.NAVY)
+	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	inner.add_child(label)
+	row.add_child(pill)
+	row.move_child(pill, index)
+
+
+## Segunda fila: cómo va el servicio (izquierda) y qué hace el gestor (derecha, se toca
+## para darle órdenes).
+func _build_status_row() -> void:
+	_status_row = HBoxContainer.new()
+	_status_row.add_theme_constant_override("separation", 14)
+	_status_row.anchor_right = 1.0
+	_status_row.offset_left = 24.0
+	_status_row.offset_right = -24.0
+	_status_row.offset_top = 110.0
+	_status_row.offset_bottom = 186.0
+	_status_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_status_row)
+	move_child(_status_row, top_bar.get_index() + 1)
+	var service := PanelContainer.new()
+	service.add_theme_stylebox_override("panel", UiStyle.box(UiStyle.PAPER, 26, 22, true, UiStyle.LINE, 2))
+	service.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var srow := HBoxContainer.new()
+	srow.add_theme_constant_override("separation", 14)
+	service.add_child(srow)
+	_service_chip = UiStyle.chip("Cerrado", UiStyle.MUTED, "", 22)
+	srow.add_child(_service_chip)
+	stats_label.get_parent().remove_child(stats_label)
+	stats_label.visible = true
+	stats_label.add_theme_font_override("font", UiStyle.font(700))
+	stats_label.add_theme_font_size_override("font_size", 24)
+	stats_label.add_theme_color_override("font_color", UiStyle.INK)
+	srow.add_child(stats_label)
+	_status_row.add_child(service)
+	var spacer := Control.new()
+	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_status_row.add_child(spacer)
+	_manager_pill = PanelContainer.new()
+	_manager_pill.add_theme_stylebox_override("panel", UiStyle.box(UiStyle.PAPER, 34, 16, true, UiStyle.LINE, 2))
+	_manager_pill.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_manager_pill.custom_minimum_size = Vector2(520, 0)
+	_manager_pill.tooltip_text = "Toca para decirle al gestor qué hacer"
+	_manager_pill.gui_input.connect(func(event: InputEvent):
+		if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT and not computer.visible:
+			open_self_dialogue())
+	var mrow := HBoxContainer.new()
+	mrow.add_theme_constant_override("separation", 12)
+	mrow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_manager_pill.add_child(mrow)
+	mrow.add_child(UiStyle.icon_badge("chef", Color("ffe3b3"), Color("b26a00"), 52))
+	var texts := VBoxContainer.new()
+	texts.add_theme_constant_override("separation", -4)
+	texts.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	texts.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	mrow.add_child(texts)
+	texts.add_child(UiStyle.label("Gestor", 22, UiStyle.MUTED, 800))
+	info_label.add_theme_font_override("font", UiStyle.font(800))
+	info_label.add_theme_font_size_override("font_size", 24)
+	info_label.add_theme_color_override("font_color", UiStyle.NAVY)
+	info_label.custom_minimum_size = Vector2(400, 0)
+	info_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	texts.add_child(info_label)
+	mrow.add_child(UiStyle.icon_rect("chevron_down", UiStyle.MUTED, 26))
+	_status_row.add_child(_manager_pill)
+
+
+## Barra de navegación de abajo.
+func _build_nav() -> void:
+	bottom_bar.add_theme_stylebox_override("panel", UiStyle.box(UiStyle.PAPER, 36, 14, true, UiStyle.LINE, 2))
+	var nav: HBoxContainer = %Nav
+	for entry in NAV:
+		var b := Button.new()
+		b.text = entry[1]
+		b.icon = UiStyle.icon(entry[2])
+		b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		b.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
+		b.expand_icon = false
+		b.add_theme_constant_override("icon_max_width", 46)
+		b.add_theme_constant_override("h_separation", 4)
+		b.add_theme_font_size_override("font_size", 24)
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.custom_minimum_size = Vector2(0, 96)
+		UiStyle.style_tab(b, Color("dbe9fb"), UiStyle.BLUE_DARK, Color(1, 1, 1, 0), UiStyle.INK)
+		b.toggle_mode = false
+		nav.add_child(b)
+		_nav_buttons[entry[0]] = b
+		if entry[0] == "construir":
+			build_button = b
+		else:
+			b.pressed.connect(_open_office.bind(entry[3]))
+	_office_badge = Label.new()
+	_office_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_office_badge.anchor_left = 0.5
+	_office_badge.anchor_right = 0.5
+	_office_badge.offset_left = 18.0
+	_office_badge.offset_right = 58.0
+	_office_badge.offset_top = 2.0
+	_office_badge.offset_bottom = 38.0
+	_office_badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_office_badge.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_office_badge.add_theme_font_override("font", UiStyle.font(900))
+	_office_badge.add_theme_font_size_override("font_size", 20)
+	_office_badge.add_theme_color_override("font_color", Color.WHITE)
+	_office_badge.add_theme_stylebox_override("normal", UiStyle.box(UiStyle.RED, 18, 0))
+	_office_badge.hide()
+	_nav_buttons["oficina"].add_child(_office_badge)
+
+
+## Abre una sección del ordenador: si ya está abierto, al momento; si no, el gestor va al
+## despacho y se abre al llegar.
+func _open_office(module: String) -> void:
+	if computer.visible:
+		computer.show_module(module)
+		return
+	dialogue.close()
+	_pending_module = module
+	Game.sim.order_manager_use("ordenador")
+	show_info("Yendo al despacho…")
 
 
 ## Conecta el modo construcción (lo crea la escena principal).
@@ -60,7 +245,7 @@ func setup_build(build: BuildMode) -> void:
 func _on_build_changed() -> void:
 	var building := build_panel.build != null and build_panel.build.active
 	bottom_bar.visible = not building
-	build_button.text = "Construyendo…" if building else "Construir"
+	_status_row.visible = not building
 	build_button.disabled = building
 	for s in speed_buttons:
 		speed_buttons[s].disabled = building
@@ -70,7 +255,7 @@ func _on_build_changed() -> void:
 		follow_manager()
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	# En el navegador del móvil no se puede forzar la horizontal: avisamos.
 	var window := get_viewport().get_visible_rect().size
 	rotate_hint.visible = window.x < window.y
@@ -81,14 +266,30 @@ func _process(_delta: float) -> void:
 		dialogue.target = {}
 		follow_manager()
 	if _follow_manager:
-		info_label.text = "Gestor: " + sim.manager.describe()
+		info_label.text = sim.manager.describe()
 	time_label.text = "%s · %02d:%02d" % [Calendar.short_text(Game.clock.get_day() - 1), Game.clock.get_hour(), Game.clock.get_minute()]
 	money_label.text = "%s €" % format_money(sim.finances.money)
-	rating_label.text = "Reputación %.1f/5" % sim.average_stars()
-	var status := "Abierto" if sim.is_open_for_new_customers() else "Cerrado"
-	stats_label.text = "Energía %d%% · %s · En sala: %d · Atendidos hoy: %d · Perdidos: %d · En cocina: %d platos" % [
-		roundi(sim.manager.energy), status, sim.customers_inside(), sim.day_stats["clientes_servidos"],
-		sim.day_stats["grupos_perdidos"], sim.kitchen_queue.size() + _dishes_cooking()]
+	rating_label.text = ("%.1f / 5" % sim.average_stars()).replace(".", ",")
+	_energy_label.text = "%d %%" % roundi(sim.manager.energy)
+	var open := sim.is_open_for_new_customers()
+	var chip_label: Label = _service_chip.get_child(0).get_child(0)
+	chip_label.text = "Abierto" if open else "Cerrado"
+	chip_label.add_theme_color_override("font_color", UiStyle.GREEN.darkened(0.2) if open else UiStyle.MUTED)
+	_service_chip.add_theme_stylebox_override("panel", UiStyle.box(UiStyle.GREEN_SOFT if open else UiStyle.SOFT, 16, 14))
+	stats_label.text = "En sala %d · Atendidos %d · Perdidos %d · En cocina %d" % [
+		sim.customers_inside(), sim.day_stats["clientes_servidos"], sim.day_stats["grupos_perdidos"],
+		sim.kitchen_queue.size() + _dishes_cooking()]
+	# Las cosas pendientes del ordenador, en la Oficina de la barra de abajo.
+	_badge_left -= delta
+	if _badge_left <= 0.0:
+		_badge_left = 1.0
+		var pending: int = computer.pending_count()
+		_office_badge.visible = pending > 0
+		_office_badge.text = str(pending)
+	var building := build_panel.build != null and build_panel.build.active
+	bottom_bar.visible = not building and not dialogue.visible and not computer.visible and not day_report.visible
+	_status_row.visible = not building and not computer.visible
+	toasts.visible = not building
 
 
 ## Si es true, el texto de arriba muestra en directo lo que hace el gestor.
@@ -115,7 +316,13 @@ func blocks_point(screen_pos: Vector2) -> bool:
 		return true
 	if build_panel != null and build_panel.covers(screen_pos):
 		return true
-	return top_bar.get_global_rect().has_point(screen_pos) or bottom_bar.get_global_rect().has_point(screen_pos)
+	if _status_row.visible:
+		for child in _status_row.get_children():
+			if child is PanelContainer and child.get_global_rect().has_point(screen_pos):
+				return true
+	if bottom_bar.visible and bottom_bar.get_global_rect().has_point(screen_pos):
+		return true
+	return top_bar.get_global_rect().has_point(screen_pos)
 
 
 func _on_manager_started_talking(target: Dictionary) -> void:
@@ -144,6 +351,9 @@ func open_self_dialogue() -> void:
 func _on_manager_started_using(object_id: String) -> void:
 	if object_id == "ordenador":
 		computer.open()
+		if _pending_module != "":
+			computer.show_module(_pending_module)
+			_pending_module = ""
 		follow_manager()
 
 

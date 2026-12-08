@@ -6,14 +6,15 @@ extends Control
 
 signal done
 
-const TABS := [["mesas", "Mesas"], ["decoracion", "Decoración"], ["luces", "Luces"], ["cocina", "Cocina"], ["suelos", "Suelos"],
-		["paredes", "Paredes"], ["ventanas", "Ventanas"], ["cuadros", "Cuadros"], ["habitaciones", "Habitaciones"]]
-const PAPER := Color("fffaf2")
-const INK := Color("37474f")
-const GREEN := Color("66bb6a")
-const GOLD := Color("ffca28")
-const RED := Color("e57373")
-const BLUE := Color("5c6bc0")
+const TABS := [["mesas", "Mesas", "table"], ["decoracion", "Decoración", "plant"], ["luces", "Luces", "lamp"],
+		["cocina", "Cocina", "chef"], ["suelos", "Suelos", "floor"], ["paredes", "Paredes", "roller"],
+		["ventanas", "Ventanas", "window"], ["cuadros", "Cuadros", "frame"], ["habitaciones", "Habitaciones", "rooms"]]
+const PAPER := UiStyle.PAPER
+const INK := UiStyle.NAVY
+const GREEN := UiStyle.GREEN
+const GOLD := UiStyle.YELLOW
+const RED := UiStyle.RED
+const BLUE := UiStyle.BLUE
 
 var build: BuildMode
 var _tab := "mesas"
@@ -25,6 +26,7 @@ var _actions: PanelContainer
 var _message: Label
 var _buttons: HBoxContainer
 var _free_toggle: CheckButton
+var _header: PanelContainer
 
 
 func setup(build_mode: BuildMode) -> void:
@@ -39,48 +41,57 @@ func _build_ui() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 
+	_build_header()
+
+	# Hoja blanca de abajo: asa, pestañas con icono y el catálogo.
 	_bottom = PanelContainer.new()
 	_bottom.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
-	_bottom.offset_top = -290
-	_bottom.add_theme_stylebox_override("panel", _rounded(PAPER, 0, 18))
+	_bottom.offset_top = -356
+	var sheet := UiStyle.box(PAPER, 0, 26, true, UiStyle.LINE, 2)
+	sheet.corner_radius_top_left = 40
+	sheet.corner_radius_top_right = 40
+	sheet.border_width_bottom = 0
+	sheet.content_margin_top = 12
+	sheet.content_margin_bottom = 16
+	sheet.shadow_size = 24
+	sheet.shadow_offset = Vector2(0, -2)
+	_bottom.add_theme_stylebox_override("panel", sheet)
 	add_child(_bottom)
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override("separation", 12)
 	_bottom.add_child(column)
+	var handle_row := CenterContainer.new()
+	var handle := Panel.new()
+	handle.custom_minimum_size = Vector2(90, 8)
+	handle.add_theme_stylebox_override("panel", UiStyle.box(UiStyle.LINE, 4, 0))
+	handle_row.add_child(handle)
+	column.add_child(handle_row)
 
 	var header := HBoxContainer.new()
-	header.add_theme_constant_override("separation", 12)
+	header.add_theme_constant_override("separation", 10)
 	column.add_child(header)
 	for t in TABS:
 		var b := Button.new()
 		b.text = t[1]
-		b.custom_minimum_size = Vector2(130, 66)
-		b.add_theme_font_size_override("font_size", 22)
+		b.icon = UiStyle.icon(t[2])
+		b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		b.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
+		b.add_theme_constant_override("icon_max_width", 34)
+		b.custom_minimum_size = Vector2(132, 92)
+		b.add_theme_font_size_override("font_size", 19)
+		UiStyle.style_tab(b, BLUE, Color.WHITE, UiStyle.SOFT, INK)
 		b.pressed.connect(_show_tab.bind(t[0]))
 		header.add_child(b)
 		_tab_buttons[t[0]] = b
 	var spacer := Control.new()
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header.add_child(spacer)
-	_free_toggle = CheckButton.new()
-	_free_toggle.text = "Modo libre (gratis)"
-	_free_toggle.add_theme_font_size_override("font_size", 26)
-	_free_toggle.add_theme_color_override("font_color", INK)
-	_free_toggle.add_theme_color_override("font_pressed_color", INK)
-	_free_toggle.add_theme_color_override("font_hover_color", INK)
-	_free_toggle.add_theme_color_override("font_hover_pressed_color", INK)
-	_free_toggle.toggled.connect(_on_free_toggled)
-	header.add_child(_free_toggle)
-	var finish := Button.new()
-	finish.text = "Listo"
-	finish.custom_minimum_size = Vector2(190, 66)
-	finish.add_theme_font_size_override("font_size", 30)
-	_style(finish, GREEN, Color.WHITE)
-	finish.pressed.connect(func(): done.emit())
+	var finish := UiStyle.button("Listo", "verde", func(): done.emit(), Vector2(190, 76), 28, "check")
+	finish.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	header.add_child(finish)
 
 	var scroll := ScrollContainer.new()
-	scroll.custom_minimum_size = Vector2(0, 196)
+	scroll.custom_minimum_size = Vector2(0, 184)
 	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	column.add_child(scroll)
 	_cards = HBoxContainer.new()
@@ -91,21 +102,53 @@ func _build_ui() -> void:
 	_actions.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
 	_actions.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	_actions.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	_actions.offset_bottom = -346
-	_actions.add_theme_stylebox_override("panel", _rounded(Color(PAPER, 0.97), 26, 18, true))
+	_actions.offset_bottom = -400
+	var bar := UiStyle.box(Color(1, 1, 1, 0.97), 30, 20, true, UiStyle.LINE, 2)
+	bar.content_margin_top = 10
+	bar.content_margin_bottom = 10
+	_actions.add_theme_stylebox_override("panel", bar)
 	add_child(_actions)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 14)
 	_actions.add_child(row)
-	_message = Label.new()
-	_message.add_theme_font_size_override("font_size", 28)
-	_message.add_theme_color_override("font_color", INK)
+	_message = UiStyle.label("", 25, INK, 800)
 	_message.custom_minimum_size = Vector2(0, 66)
-	_message.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	row.add_child(_message)
 	_buttons = HBoxContainer.new()
 	_buttons.add_theme_constant_override("separation", 10)
 	row.add_child(_buttons)
+
+
+## Arriba a la izquierda: «Modo Construir y Decorar» y, a la derecha, el modo libre.
+func _build_header() -> void:
+	_header = PanelContainer.new()
+	_header.add_theme_stylebox_override("panel", UiStyle.box(Color(1, 1, 1, 0.96), 30, 22, true, UiStyle.LINE, 2))
+	_header.position = Vector2(24, 112)
+	add_child(_header)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 16)
+	_header.add_child(row)
+	row.add_child(UiStyle.icon_badge("hammer", Color("e6f0fd"), BLUE, 60))
+	var texts := VBoxContainer.new()
+	texts.add_theme_constant_override("separation", -4)
+	texts.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	texts.add_child(UiStyle.label("Modo Construir y Decorar", 28, INK, 900))
+	texts.add_child(UiStyle.label("Diseña, amuebla y personaliza tu restaurante · el tiempo está parado", 19, UiStyle.MUTED, 700))
+	row.add_child(texts)
+	var divider := ColorRect.new()
+	divider.color = UiStyle.LINE
+	divider.custom_minimum_size = Vector2(2, 50)
+	divider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(divider)
+	_free_toggle = CheckButton.new()
+	_free_toggle.text = "Modo libre (gratis)"
+	_free_toggle.focus_mode = Control.FOCUS_NONE
+	_free_toggle.add_theme_font_override("font", UiStyle.font(800))
+	_free_toggle.add_theme_font_size_override("font_size", 22)
+	for key in ["font_color", "font_pressed_color", "font_hover_color", "font_hover_pressed_color"]:
+		_free_toggle.add_theme_color_override(key, INK)
+	_free_toggle.toggled.connect(_on_free_toggled)
+	row.add_child(_free_toggle)
 
 
 func _on_free_toggled(on: bool) -> void:
@@ -116,7 +159,8 @@ func _on_free_toggled(on: bool) -> void:
 
 ## ¿Tapa la interfaz este punto de la pantalla?
 func covers(screen_pos: Vector2) -> bool:
-	return visible and (_bottom.get_global_rect().has_point(screen_pos) or _actions.get_global_rect().has_point(screen_pos))
+	return visible and (_bottom.get_global_rect().has_point(screen_pos) or _actions.get_global_rect().has_point(screen_pos)
+			or _header.get_global_rect().has_point(screen_pos))
 
 
 ## Abre una pestaña del catálogo (por ejemplo, desde el ordenador del despacho).
@@ -126,8 +170,8 @@ func show_tab(tab: String) -> void:
 
 func _show_tab(tab: String) -> void:
 	_tab = tab
-	for t in _tab_buttons:
-		_style(_tab_buttons[t], BLUE if t == tab else Color("eceff1"), Color.WHITE if t == tab else INK)
+	for t in TABS:
+		_tab_buttons[t[0]].set_pressed_no_signal(t[0] == tab)
 	for child in _cards.get_children():
 		_cards.remove_child(child)
 		child.queue_free()
@@ -192,27 +236,25 @@ static func _num(value: Variant) -> String:
 ## Tarjeta del catálogo: miniatura, nombre, precio y lo que aporta.
 func _add_card(key: String, name: String, info: String, thumb: Control, action: Callable) -> void:
 	var card := Button.new()
-	card.custom_minimum_size = Vector2(240, 190)
+	card.custom_minimum_size = Vector2(240, 184)
+	card.focus_mode = Control.FOCUS_NONE
 	card.pressed.connect(action)
 	var box := VBoxContainer.new()
 	box.set_anchors_preset(Control.PRESET_FULL_RECT)
-	box.offset_left = 10
-	box.offset_right = -10
-	box.offset_top = 6
-	box.offset_bottom = -6
+	box.offset_left = 12
+	box.offset_right = -12
+	box.offset_top = 10
+	box.offset_bottom = -8
 	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	box.add_theme_constant_override("separation", 2)
 	card.add_child(box)
 	box.add_child(thumb)
 	for text in [name, info]:
-		var label := Label.new()
-		label.text = text
+		var is_title: bool = text == name
+		var label := UiStyle.label(text, 21 if is_title else 17, INK if is_title else UiStyle.MUTED, 800 if is_title else 700)
 		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		label.clip_text = true
 		label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-		var is_title: bool = text == name
-		label.add_theme_font_size_override("font_size", 22 if is_title else 18)
-		label.add_theme_color_override("font_color", INK if is_title else Color("78909c"))
 		box.add_child(label)
 	for child in box.get_children():
 		child.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -225,7 +267,7 @@ func _swatch(texture: Texture2D) -> Control:
 	var rect := TextureRect.new()
 	rect.texture = texture
 	rect.stretch_mode = TextureRect.STRETCH_TILE
-	rect.custom_minimum_size = Vector2(220, 116)
+	rect.custom_minimum_size = Vector2(216, 108)
 	rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return rect
 
@@ -399,7 +441,7 @@ func _refresh() -> void:
 	_free_toggle.set_pressed_no_signal(build.sim.free_build)
 	for key in _card_buttons:
 		var chosen := _is_chosen(key)
-		_style(_card_buttons[key], Color("fff3c4") if chosen else Color.WHITE, INK, 20, Color("ffb300") if chosen else Color("e0e0e0"))
+		_style_card(_card_buttons[key], chosen)
 	for child in _buttons.get_children():
 		_buttons.remove_child(child)
 		child.queue_free()
@@ -410,32 +452,32 @@ func _refresh() -> void:
 			var moving := build.uid != -1
 			if build.problem != "":
 				text = "%s: %s" % [build.display_name(), build.problem]
-				color = Color("c62828")
+				color = UiStyle.RED
 			elif text == "":
 				text = "%s: toca el suelo para elegir el sitio." % build.display_name()
-			_button("Girar", Color("eceff1"), INK, build.turn)
+			_button("Girar", UiStyle.SOFT, INK, build.turn, "rotate")
 			var price := 0.0 if build.sim.free_build or moving else build.sim.furniture_price(build.tipo)
 			var label := "Dejar aquí" if moving else ("Comprar · %d €" % int(price) if price > 0.0 else "Colocar gratis")
-			var confirm := _button(label, GOLD if not moving else GREEN, INK if not moving else Color.WHITE, build.confirm)
+			var confirm := _button(label, GOLD if not moving else GREEN, UiStyle.YELLOW_INK if not moving else Color.WHITE, build.confirm, "check")
 			confirm.disabled = build.problem != ""
-			_button("Cancelar", Color(0, 0, 0, 0), Color("78909c"), build.cancel)
+			_button("Cancelar", Color(0, 0, 0, 0), UiStyle.MUTED, build.cancel, "close")
 		BuildMode.Mode.PINTANDO:
 			if text == "":
 				var def: Dictionary = build.sim.layout.floor_catalog.get(build.floor_material, {})
 				text = "%s: toca el suelo para pintarlo." % def.get("nombre", "Suelo")
 			for brush in [["casilla", "Casilla"], ["3x3", "3 × 3"], ["zona", "Zona entera"]]:
 				_choice(brush[1], build.brush == brush[0], build.set_brush.bind(brush[0]))
-			_button("Cerrar", Color(0, 0, 0, 0), Color("78909c"), build.cancel)
+			_button("Cerrar", Color(0, 0, 0, 0), UiStyle.MUTED, build.cancel, "close")
 		BuildMode.Mode.PARED:
 			if text == "":
 				text = "Toca una pared para cambiarla."
 			for scope in [["tramo", "Un tramo"], ["pared", "Pared entera"]]:
 				_choice(scope[1], build.wall_scope == scope[0], build.set_wall_scope.bind(scope[0]))
-			_button("Cerrar", Color(0, 0, 0, 0), Color("78909c"), build.cancel)
+			_button("Cerrar", Color(0, 0, 0, 0), UiStyle.MUTED, build.cancel, "close")
 		BuildMode.Mode.TABIQUE:
 			if text == "":
 				text = "Toca el suelo para construir."
-			_button("Cerrar", Color(0, 0, 0, 0), Color("78909c"), build.cancel)
+			_button("Cerrar", Color(0, 0, 0, 0), UiStyle.MUTED, build.cancel, "close")
 		BuildMode.Mode.HABITACION:
 			if text == "":
 				if build.room_type == "__equipar":
@@ -448,21 +490,21 @@ func _refresh() -> void:
 				_toggle("Paredes", build.room_walls, func(on: bool): build.set_room_option("paredes", on))
 				_toggle("Equipo", build.room_equip, func(on: bool): build.set_room_option("equipo", on))
 				_toggle("Suelo", build.room_floor, func(on: bool): build.set_room_option("suelo", on))
-			_button("Cerrar", Color(0, 0, 0, 0), Color("78909c"), build.cancel)
+			_button("Cerrar", Color(0, 0, 0, 0), UiStyle.MUTED, build.cancel, "close")
 		BuildMode.Mode.ELEGIDO:
 			if text == "":
 				text = build.display_name()
 			var locked := build.sim.furniture_locked(build.uid)
 			if locked != "":
 				text += " · " + locked
-				color = Color("c62828")
-			_button("Mover", BLUE, Color.WHITE, build.start_move)
-			_button("Girar", Color("eceff1"), INK, build.turn)
+				color = UiStyle.RED
+			_button("Mover", BLUE, Color.WHITE, build.start_move, "grid")
+			_button("Girar", UiStyle.SOFT, INK, build.turn, "rotate")
 			var value := build.sim.resale_value(build.uid)
-			_button("Vender" + ("" if value <= 0.0 else " · +%d €" % int(value)), RED, Color.WHITE, build.sell)
-			_button("Cerrar", Color(0, 0, 0, 0), Color("78909c"), build.cancel)
+			_button("Vender" + ("" if value <= 0.0 else " · +%d €" % int(value)), Color("fde8e8"), UiStyle.RED, build.sell, "trash")
+			_button("Cerrar", Color(0, 0, 0, 0), UiStyle.MUTED, build.cancel, "close")
 	if build.can_undo():
-		_button("Deshacer", Color("eceff1"), INK, build.undo)
+		_button("Deshacer", UiStyle.SOFT, INK, build.undo, "chevron_left")
 	_message.text = text
 	_message.add_theme_color_override("font_color", color)
 	_actions.visible = text != "" or _buttons.get_child_count() > 0
@@ -488,12 +530,12 @@ func _is_chosen(key: String) -> bool:
 
 ## Interruptor: se enciende y se apaga con cada toque.
 func _toggle(text: String, on: bool, action: Callable) -> void:
-	var b := _button(("✓ " if on else "") + text, BLUE if on else Color("eceff1"), Color.WHITE if on else INK, func(): action.call(not on))
+	var b := _button(text, BLUE if on else UiStyle.SOFT, Color.WHITE if on else INK, func(): action.call(not on), "check" if on else "")
 	b.custom_minimum_size = Vector2(150, 66)
 
 
 func _choice(text: String, on: bool, action: Callable) -> void:
-	var b := _button(text, BLUE if on else Color("eceff1"), Color.WHITE if on else INK, action)
+	var b := _button(text, BLUE if on else UiStyle.SOFT, Color.WHITE if on else INK, action)
 	b.custom_minimum_size = Vector2(140, 66)
 
 
@@ -506,15 +548,36 @@ func _place_actions() -> void:
 	_actions.offset_top = _actions.offset_bottom - _actions.get_combined_minimum_size().y
 
 
-func _button(text: String, bg: Color, fg: Color, action: Callable) -> Button:
+func _button(text: String, bg: Color, fg: Color, action: Callable, icon_name: String = "") -> Button:
 	var b := Button.new()
 	b.text = text
-	b.custom_minimum_size = Vector2(150, 66)
-	b.add_theme_font_size_override("font_size", 27)
+	b.focus_mode = Control.FOCUS_NONE
+	b.custom_minimum_size = Vector2(0, 66)
+	b.add_theme_font_override("font", UiStyle.font(800))
+	b.add_theme_font_size_override("font_size", 24)
+	if icon_name != "":
+		b.icon = UiStyle.icon(icon_name)
+		b.add_theme_constant_override("icon_max_width", 28)
+		b.add_theme_constant_override("h_separation", 10)
 	_style(b, bg, fg)
 	b.pressed.connect(action)
 	_buttons.add_child(b)
 	return b
+
+
+## Tarjeta del catálogo: blanca; la elegida, con borde verde.
+func _style_card(b: Button, chosen: bool) -> void:
+	var normal := UiStyle.box(PAPER, 24, 0, false, UiStyle.LINE, 2)
+	if chosen:
+		normal = UiStyle.box(Color("f2fbf3"), 24, 0, true, GREEN, 4)
+		normal.shadow_color = Color(GREEN, 0.3)
+	var hover := normal.duplicate() as StyleBoxFlat
+	if not chosen:
+		hover.bg_color = UiStyle.SOFT
+	for state in ["normal", "focus", "disabled"]:
+		b.add_theme_stylebox_override(state, normal)
+	for state in ["hover", "pressed", "hover_pressed"]:
+		b.add_theme_stylebox_override(state, hover)
 
 
 func _style(b: Button, bg: Color, fg: Color, radius: int = 22, border: Color = Color(0, 0, 0, 0)) -> void:
@@ -534,9 +597,11 @@ func _style(b: Button, bg: Color, fg: Color, radius: int = 22, border: Color = C
 			style.border_color = border
 			style.set_border_width_all(4)
 		b.add_theme_stylebox_override(state, style)
-	for name in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
+	for name in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color",
+			"icon_normal_color", "icon_hover_color", "icon_pressed_color", "icon_focus_color"]:
 		b.add_theme_color_override(name, fg)
 	b.add_theme_color_override("font_disabled_color", Color(fg, 0.45))
+	b.add_theme_color_override("icon_disabled_color", Color(fg, 0.45))
 
 
 static func _rounded(color: Color, radius: int, padding: int, shadow: bool = false) -> StyleBoxFlat:

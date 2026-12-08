@@ -2,33 +2,39 @@ class_name StartScreen
 extends Control
 ## Pantalla de inicio: el jugador elige en qué barrio abre su restaurante. Cada barrio
 ## tiene su gente, sus precios, su alquiler y sus horas fuertes.
-## Estilo de selector de nivel, pero luminoso y artesanal: cielo de día, ciudad plana en
-## azules y grises, nubes que pasan y tarjetas blancas con contorno y sombra suave.
+## Estética del juego: cielo claro con la ciudad al fondo, tarjetas blancas muy redondeadas
+## con una ilustración arriba, barras por segmentos del color del barrio y, abajo, una barra
+## con el presupuesto y el botón amarillo.
 
-const INK := Color("2c3e55")  # azul grisáceo oscuro
-const SOFT_INK := Color("55657a")
-const FAINT_INK := Color("8190a3")
-const PAPER := Color("fbfdff")
-const DEFAULT_COLOR := Color("8ec1ec")
+const INK := UiStyle.NAVY
+const SOFT_INK := UiStyle.MUTED
+const FAINT_INK := UiStyle.FAINT
+const PAPER := UiStyle.PAPER
+const DEFAULT_COLOR := UiStyle.BLUE
 
-## Acento (pastel) de cada barrio.
+## Color, icono e ilustración de cada barrio.
 const DISTRICT_COLORS := {
-	"universitario": Color("8ec1ec"),
-	"acomodado": Color("e6c98b"),
-	"alternativo": Color("eaa9bf"),
-	"oficinas": Color("a9b7e6"),
+	"universitario": UiStyle.BLUE,
+	"oficinas": UiStyle.PURPLE,
+	"alternativo": UiStyle.PINK,
+	"acomodado": UiStyle.ORANGE,
 }
+const DISTRICT_ICONS := {
+	"universitario": "cap",
+	"oficinas": "building",
+	"alternativo": "music",
+	"acomodado": "fork_knife",
+}
+const ART_PATH := "res://ui/art/barrio_%s.png"
 
 const BG_SHADER := """
 shader_type canvas_item;
 void fragment() {
-	vec3 top = vec3(0.72, 0.85, 0.96);
-	vec3 low = vec3(0.95, 0.97, 0.99);
+	vec3 top = vec3(0.74, 0.86, 0.97);
+	vec3 low = vec3(0.93, 0.96, 0.99);
 	vec3 col = mix(top, low, smoothstep(0.0, 0.85, UV.y));
-	// sol grande y suave
-	float d = distance(UV * vec2(1.78, 1.0), vec2(1.45, 0.24));
-	col = mix(col, vec3(1.0, 0.98, 0.93), smoothstep(0.34, 0.0, d) * 0.55);
-	col = mix(col, vec3(1.0, 0.99, 0.95), smoothstep(0.085, 0.075, d));
+	float d = distance(UV * vec2(1.78, 1.0), vec2(1.45, 0.2));
+	col = mix(col, vec3(1.0, 0.98, 0.92), smoothstep(0.34, 0.0, d) * 0.5);
 	COLOR = vec4(col, 1.0);
 }
 """
@@ -37,7 +43,8 @@ var _cards: Array = []
 var _ids: Array = []
 var _selected := -1
 var _grid: GridContainer
-var _bold: FontVariation
+var _tip: Label
+var _choose: Button
 
 
 # --- Piezas dibujadas a mano -------------------------------------------------------------
@@ -62,8 +69,8 @@ class Skyline extends Control:
 		var rng := RandomNumberGenerator.new()
 		rng.seed = 7741
 		var specs: Array = [
-			{"hmin": 0.20, "hmax": 0.42, "wmin": 70.0, "wmax": 140.0, "par": 12.0, "body": Color("cfdeee"), "win": Color("e6eff8")},
-			{"hmin": 0.09, "hmax": 0.27, "wmin": 90.0, "wmax": 190.0, "par": 30.0, "body": Color("b4c8de"), "win": Color("d6e3f1")},
+			{"hmin": 0.20, "hmax": 0.42, "wmin": 70.0, "wmax": 140.0, "par": 12.0, "body": Color("d3e2f2"), "win": Color("e9f1fa")},
+			{"hmin": 0.09, "hmax": 0.27, "wmin": 90.0, "wmax": 190.0, "par": 30.0, "body": Color("bccfe5"), "win": Color("dae6f3")},
 		]
 		for spec in specs:
 			var buildings: Array = []
@@ -120,122 +127,37 @@ class Skyline extends Control:
 				for w in b["wins"]:
 					var v: Vector2 = w
 					draw_rect(Rect2(bx + v.x, top + v.y, 6.0, 10.0), win)
-		draw_rect(Rect2(0, base_y - 26.0, size.x, 26.0), Color("e4edf6"))
+		draw_rect(Rect2(0, base_y - 26.0, size.x, 26.0), Color("e6eef7"))
 
 
-## Emblema redondo de cada barrio (birrete, corona, estrella, torres).
-class Emblem extends Control:
-	var kind := ""
-	var col := Color.WHITE
-	var ink := Color("2c3e55")
-	var active := false:
-		set(v):
-			active = v
-			queue_redraw()
-
-	func _init(k: String, c: Color) -> void:
-		kind = k
-		col = c
-		custom_minimum_size = Vector2(88, 88)
-		mouse_filter = Control.MOUSE_FILTER_IGNORE
-
-	func _draw() -> void:
-		var c := size / 2.0
-		draw_circle(c, 42.0, col if active else col.lightened(0.45))
-		draw_arc(c, 41.0, 0.0, TAU, 48, ink, 3.0, true)
-		match kind:
-			"universitario":
-				draw_colored_polygon(PackedVector2Array([c + Vector2(0, -16), c + Vector2(26, -5), c + Vector2(0, 7), c + Vector2(-26, -5)]), ink)
-				draw_colored_polygon(PackedVector2Array([c + Vector2(-14, 2), c + Vector2(-14, 13), c + Vector2(0, 20), c + Vector2(14, 13), c + Vector2(14, 2), c + Vector2(0, 9)]), ink.lightened(0.15))
-				draw_line(c + Vector2(23, -4), c + Vector2(23, 11), ink, 2.5)
-				draw_circle(c + Vector2(23, 13), 2.5, ink)
-			"acomodado":
-				draw_colored_polygon(PackedVector2Array([c + Vector2(-21, 11), c + Vector2(-21, -10), c + Vector2(-10, 1), c + Vector2(0, -16), c + Vector2(10, 1), c + Vector2(21, -10), c + Vector2(21, 11)]), ink)
-				draw_rect(Rect2(c + Vector2(-21, 14), Vector2(42, 6)), ink.lightened(0.15))
-			"alternativo":
-				var pts := PackedVector2Array()
-				for i in 10:
-					var r := 24.0 if i % 2 == 0 else 10.0
-					var a := -PI / 2.0 + i * PI / 5.0
-					pts.append(c + Vector2(cos(a), sin(a)) * r)
-				draw_colored_polygon(pts, ink)
-			_:
-				draw_rect(Rect2(c + Vector2(-22, -2), Vector2(13, 22)), ink.lightened(0.15))
-				draw_rect(Rect2(c + Vector2(-7, -20), Vector2(15, 40)), ink)
-				draw_rect(Rect2(c + Vector2(11, -10), Vector2(12, 30)), ink.lightened(0.15))
-				for row in 4:
-					draw_rect(Rect2(c + Vector2(-3, -15 + row * 9), Vector2(3, 4)), PAPER)
-					draw_rect(Rect2(c + Vector2(3, -15 + row * 9), Vector2(3, 4)), PAPER)
-
-
-## Barra de estadística por segmentos redondeados.
-class SegBar extends Control:
-	const SEGS := 10
-	var value := 0.0
-	var col := Color.WHITE
-	var shown := 0.0:
-		set(v):
-			shown = v
-			queue_redraw()
-
-	func _init(v: float, c: Color) -> void:
-		value = clampf(v, 0.0, 1.0)
-		col = c
-		custom_minimum_size = Vector2(60, 14)
-		size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		mouse_filter = Control.MOUSE_FILTER_IGNORE
-
-	func grow() -> void:
-		create_tween().tween_property(self, "shown", value, 0.7).set_trans(Tween.TRANS_QUART).set_ease(Tween.EASE_OUT)
-
-	func _draw() -> void:
-		var gap := 4.0
-		var w := (size.x - gap * (SEGS - 1)) / SEGS
-		var filled := shown * SEGS
-		var empty := StyleBoxFlat.new()
-		empty.bg_color = Color("e1eaf3")
-		empty.set_corner_radius_all(4)
-		var full := StyleBoxFlat.new()
-		full.bg_color = col.darkened(0.12)
-		full.set_corner_radius_all(4)
-		for i in SEGS:
-			var r := Rect2(i * (w + gap), 0.0, w, size.y)
-			draw_style_box(full if i < ceili(filled) and filled - i > 0.5 else empty, r)
-
-
-## Tarjeta de barrio: al seleccionarla se levanta y se tiñe de su color.
-class Card extends PanelContainer:
+## Tarjeta blanca que se puede elegir: la elegida se levanta con un borde amarillo.
+## La usan también las tarjetas de local (LocalSelect).
+class SelectCard extends PanelContainer:
 	signal chosen(index: int)
 	var index := 0
-	var col := Color.WHITE
-	var emblem: Emblem
-	var bars: Array = []
-	var glow := 0.0
-	var alpha := 0.0:
-		set(v):
-			alpha = v
-			modulate = Color(1, 1, 1, alpha)
-	var _style: StyleBoxFlat
+	var dimmed := false
+	var _normal: StyleBoxFlat
+	var _active: StyleBoxFlat
 	var _tw: Tween
+	var _alpha := 0.0:
+		set(v):
+			_alpha = v
+			var shade := 0.88 if dimmed else 1.0
+			modulate = Color(shade, shade, shade, _alpha)
 
-	func _init(i: int, c: Color) -> void:
+	func _init(i: int, padding: int = 14) -> void:
 		index = i
-		col = c
 		size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		_style = StyleBoxFlat.new()
-		_style.bg_color = Color("fbfdff")
-		_style.set_corner_radius_all(22)
-		_style.set_border_width_all(2)
-		_style.border_color = Color("2c3e55")
-		_style.content_margin_left = 26
-		_style.content_margin_right = 26
-		_style.content_margin_top = 24
-		_style.content_margin_bottom = 24
-		_style.shadow_color = Color(0.17, 0.24, 0.33, 0.14)
-		_style.shadow_size = 8
-		_style.shadow_offset = Vector2(0, 6)
-		add_theme_stylebox_override("panel", _style)
+		_normal = UiStyle.box(UiStyle.PAPER, 28, padding, true, UiStyle.LINE, 2)
+		_normal.content_margin_top = padding
+		_normal.content_margin_bottom = padding + 6
+		_active = _normal.duplicate()
+		_active.border_color = UiStyle.YELLOW
+		_active.set_border_width_all(4)
+		_active.shadow_color = Color(UiStyle.YELLOW_DARK, 0.4)
+		_active.shadow_size = 22
+		_active.shadow_offset = Vector2(0, 6)
+		add_theme_stylebox_override("panel", _normal)
 		modulate = Color(1, 1, 1, 0.0)
 		resized.connect(func(): pivot_offset = size / 2.0)
 		mouse_entered.connect(func(): chosen.emit(index))
@@ -245,44 +167,28 @@ class Card extends PanelContainer:
 		if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
 			chosen.emit(index)
 
-	func _set_glow(g: float) -> void:
-		glow = g
-		_style.bg_color = Color("fbfdff").lerp(col.lightened(0.7), g)
-		_style.set_border_width_all(2 + int(round(g)))
-		_style.shadow_size = int(8.0 + 10.0 * g)
-		_style.shadow_offset = Vector2(0, 6.0 + 6.0 * g)
-		_style.shadow_color = Color(0.17, 0.24, 0.33, 0.14 + 0.08 * g)
-
 	func set_selected(on: bool) -> void:
 		if _tw and _tw.is_valid():
 			_tw.kill()
-		_tw = create_tween().set_parallel(true).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-		_tw.tween_property(self, "scale", Vector2.ONE * (1.035 if on else 1.0), 0.25)
-		_tw.tween_method(_set_glow, glow, 1.0 if on else 0.0, 0.25)
+		_tw = create_tween().set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		_tw.tween_property(self, "scale", Vector2.ONE * (1.025 if on else 1.0), 0.25)
+		add_theme_stylebox_override("panel", _active if on else _normal)
 		z_index = 2 if on else 0
-		emblem.active = on
 
 	func intro(delay: float) -> void:
 		var t := create_tween()
 		t.tween_interval(delay)
-		t.tween_property(self, "alpha", 1.0, 0.5).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-		t.tween_callback(func():
-			for b in bars:
-				b.grow())
+		t.tween_property(self, "_alpha", 1.0, 0.45).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 
 
 # --- Montaje de la pantalla --------------------------------------------------------------
 
-func _ready() -> void:
-	set_anchors_preset(Control.PRESET_FULL_RECT)
-	_bold = FontVariation.new()
-	_bold.base_font = ThemeDB.fallback_font
-	_bold.variation_embolden = 0.4
-
+## Fondo común de las pantallas de inicio: cielo, nubes y ciudad.
+static func add_backdrop(parent: Control) -> void:
 	var base := ColorRect.new()  # color base por si el shader no se dibuja
 	base.color = Color("e3eef9")
 	base.set_anchors_preset(Control.PRESET_FULL_RECT)
-	add_child(base)
+	parent.add_child(base)
 	var bg := ColorRect.new()
 	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
 	var bg_mat := ShaderMaterial.new()
@@ -290,41 +196,101 @@ func _ready() -> void:
 	bg_shader.code = BG_SHADER
 	bg_mat.shader = bg_shader
 	bg.material = bg_mat
-	add_child(bg)
-	add_child(Skyline.new())
+	parent.add_child(bg)
+	parent.add_child(Skyline.new())
+
+
+## Título grande centrado con su subtítulo (como «Elige tu próximo barrio»).
+static func add_title(parent: Control, title: String, subtitle: String) -> void:
+	var t := UiStyle.label(title, 60, INK, 900)
+	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	parent.add_child(t)
+	var s := UiStyle.label(subtitle, 25, SOFT_INK, 700, true)
+	s.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	parent.add_child(s)
+	for n in [t, s]:
+		n.modulate.a = 0.0
+		n.create_tween().tween_property(n, "modulate:a", 1.0, 0.6).set_trans(Tween.TRANS_CUBIC)
+
+
+## Barra blanca de abajo, fija sobre la pantalla. Devuelve la fila donde poner las piezas.
+static func add_footer(parent: Control) -> HBoxContainer:
+	var panel := PanelContainer.new()
+	var style := UiStyle.box(Color(1, 1, 1, 0.96), 30, 30, true, UiStyle.LINE, 2)
+	style.content_margin_top = 16
+	style.content_margin_bottom = 16
+	panel.add_theme_stylebox_override("panel", style)
+	panel.anchor_left = 0.0
+	panel.anchor_right = 1.0
+	panel.anchor_top = 1.0
+	panel.anchor_bottom = 1.0
+	panel.offset_left = 48
+	panel.offset_right = -48
+	panel.offset_top = -132
+	panel.offset_bottom = -22
+	parent.add_child(panel)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 26)
+	panel.add_child(row)
+	return row
+
+
+## Bloque «icono + rótulo pequeño + valor grande» de la barra de abajo. Devuelve [bloque, valor].
+static func footer_block(icon_name: String, icon_color: Color, caption: String, value: String, value_color: Color = INK) -> Array:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 14)
+	if icon_name != "":
+		row.add_child(UiStyle.icon_rect(icon_name, icon_color, 52))
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", -4)
+	box.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(box)
+	box.add_child(UiStyle.label(caption, 19, SOFT_INK, 700))
+	var v := UiStyle.label(value, 36, value_color, 900)
+	box.add_child(v)
+	return [row, v]
+
+
+static func footer_divider() -> Control:
+	var line := ColorRect.new()
+	line.color = UiStyle.LINE
+	line.custom_minimum_size = Vector2(2, 64)
+	line.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	return line
+
+
+func _ready() -> void:
+	set_anchors_preset(Control.PRESET_FULL_RECT)
+	add_backdrop(self)
 
 	var scroll := ScrollContainer.new()
 	scroll.set_anchors_preset(Control.PRESET_FULL_RECT)
+	scroll.offset_bottom = -140
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	add_child(scroll)
 	var margin := MarginContainer.new()
 	margin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	margin.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	for side in ["left", "right"]:
-		margin.add_theme_constant_override("margin_" + side, 70)
-	margin.add_theme_constant_override("margin_top", 44)
-	margin.add_theme_constant_override("margin_bottom", 36)
+		margin.add_theme_constant_override("margin_" + side, 44)
+	margin.add_theme_constant_override("margin_top", 26)
+	margin.add_theme_constant_override("margin_bottom", 24)
 	scroll.add_child(margin)
 	var column := VBoxContainer.new()
-	column.add_theme_constant_override("separation", 12)
+	column.add_theme_constant_override("separation", 6)
 	column.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	margin.add_child(column)
 
-	var title := _label("Gestión Restaurante", 76, INK, true)
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	column.add_child(title)
-	var sub := _label("¿En qué barrio abres tu restaurante?", 30, SOFT_INK)
-	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	column.add_child(sub)
-	for n in [title, sub]:
-		n.modulate.a = 0.0
-		create_tween().tween_property(n, "modulate:a", 1.0, 0.7).set_trans(Tween.TRANS_CUBIC)
+	add_title(column, "Elige tu barrio",
+			"Cada barrio atrae un tipo de clientela, tiene un precio de local distinto y un nivel de competencia diferente.")
+	var gap := Control.new()
+	gap.custom_minimum_size = Vector2(0, 18)
+	column.add_child(gap)
 
-	column.add_child(_spacer())
 	_grid = GridContainer.new()
 	_grid.columns = 4
-	_grid.add_theme_constant_override("h_separation", 26)
-	_grid.add_theme_constant_override("v_separation", 26)
+	_grid.add_theme_constant_override("h_separation", 20)
+	_grid.add_theme_constant_override("v_separation", 24)
 	_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	column.add_child(_grid)
 
@@ -338,14 +304,10 @@ func _ready() -> void:
 		_cards.append(card)
 		_ids.append(barrio_id)
 		card.chosen.connect(_select)
-		card.intro(0.2 + 0.12 * i)
+		card.intro(0.15 + 0.1 * i)
 		i += 1
-	column.add_child(_spacer())
 
-	var hint := _label("Flechas para moverte  ·  Intro para confirmar", 20, FAINT_INK)
-	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	column.add_child(hint)
-
+	_build_footer()
 	resized.connect(_on_resized)
 	_on_resized()
 	_select(0)
@@ -355,11 +317,41 @@ func _on_resized() -> void:
 	_grid.columns = 4 if size.x >= 1500.0 else 2
 
 
-func _spacer() -> Control:
-	var s := Control.new()
-	s.custom_minimum_size = Vector2(0, 8)
-	s.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	return s
+func _build_footer() -> void:
+	var row := add_footer(self)
+	var budget := footer_block("wallet", INK, "Tu presupuesto", "%s €" % HUD.format_money(GameData.NEW_GAME_MONEY))
+	row.add_child(budget[0])
+	row.add_child(footer_divider())
+	var enough := 0
+	for barrio_id in GameData.barrios:
+		if _cheapest_local(barrio_id) <= GameData.NEW_GAME_MONEY:
+			enough += 1
+	var reach := VBoxContainer.new()
+	reach.add_theme_constant_override("separation", -2)
+	reach.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	reach.add_child(UiStyle.label("Suficiente para abrir en:", 19, SOFT_INK, 700))
+	var reach_row := HBoxContainer.new()
+	reach_row.add_theme_constant_override("separation", 10)
+	reach_row.add_child(UiStyle.icon_badge("check", UiStyle.GREEN, Color.WHITE, 34))
+	reach_row.add_child(UiStyle.label("%d de %d barrios" % [enough, GameData.barrios.size()], 28, INK, 800))
+	reach.add_child(reach_row)
+	row.add_child(reach)
+	row.add_child(footer_divider())
+	_tip = UiStyle.label("", 18, SOFT_INK, 700, true)
+	_tip.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(_tip)
+	_choose = UiStyle.button("Elegir barrio", "amarillo", _confirm, Vector2(330, 76), 30, "chevron_right")
+	_choose.icon_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_choose.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(_choose)
+
+
+## El local más barato del barrio, para saber si llega el presupuesto.
+static func _cheapest_local(barrio_id: String) -> int:
+	var best := 1 << 30
+	for local_id in GameData.locales:
+		best = mini(best, GameData.local_price(local_id, barrio_id))
+	return best
 
 
 # --- Selección --------------------------------------------------------------------------
@@ -371,6 +363,18 @@ func _select(i: int) -> void:
 		_cards[_selected].set_selected(false)
 	_selected = i
 	_cards[i].set_selected(true)
+	var b: Dictionary = GameData.barrios[_ids[i]]
+	_tip.text = "%s: %s" % [b["nombre"], b["consejo"]]
+	var rival_names: PackedStringArray = []
+	for r in b.get("competencia", []):
+		rival_names.append("%s (%s)" % [r["nombre"], String(r["tipo"]).to_lower()])
+	if not rival_names.is_empty():
+		_tip.text += "\nRivales: " + ", ".join(rival_names)
+
+
+func _confirm() -> void:
+	if _selected >= 0:
+		Game.choose_barrio(_ids[_selected])
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -384,7 +388,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		_select((maxi(_selected, 0) + 1) % n)
 		get_viewport().set_input_as_handled()
 	elif event.is_action_pressed("ui_accept") and _selected >= 0:
-		Game.choose_barrio(_ids[_selected])
+		_confirm()
 		get_viewport().set_input_as_handled()
 
 
@@ -392,48 +396,58 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _card(b: Dictionary, index: int, max_flow: float) -> Control:
 	var col: Color = DISTRICT_COLORS.get(b["id"], DEFAULT_COLOR)
-	var card := Card.new(index, col)
+	var card := SelectCard.new(index)
 	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 12)
+	box.add_theme_constant_override("separation", 10)
 	card.add_child(box)
+	box.add_child(card_art(ART_PATH % b["id"], col, 118))
+
+	var inner := VBoxContainer.new()
+	inner.add_theme_constant_override("separation", 10)
+	var pad := MarginContainer.new()
+	for side in ["left", "right"]:
+		pad.add_theme_constant_override("margin_" + side, 10)
+	pad.add_child(inner)
+	box.add_child(pad)
 
 	var head := HBoxContainer.new()
-	head.add_theme_constant_override("separation", 16)
-	box.add_child(head)
-	var emblem := Emblem.new(b["id"], col)
-	card.emblem = emblem
-	head.add_child(emblem)
-	var name_label := _label(b["nombre"], 32, INK, true)
+	head.add_theme_constant_override("separation", 14)
+	inner.add_child(head)
+	head.add_child(UiStyle.icon_badge(DISTRICT_ICONS.get(b["id"], "pin"), col.lightened(0.78), col.darkened(0.1), 62))
+	var name_label := UiStyle.label(b["nombre"], 29, INK, 900, true)
 	name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	name_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	head.add_child(name_label)
-
-	box.add_child(_label(b["descripcion"], 19, SOFT_INK))
+	inner.add_child(UiStyle.label(b["descripcion"], 19, SOFT_INK, 600, true))
+	inner.add_child(_divider())
 
 	var price := float(b["nivel_precios"])
 	var rent := float(b["alquiler_dia"])
-	var flow := _flow(b)
-	card.bars.append(_stat(box, "Precios", clampf(price / 1.5, 0.0, 1.0), col, _price_word(price).capitalize()))
-	card.bars.append(_stat(box, "Locales", clampf(rent / 160.0, 0.0, 1.0), col, _land_word(rent)))
-	card.bars.append(_stat(box, "Afluencia", clampf(flow / max_flow, 0.0, 1.0), col, _flow_word(flow / max_flow)))
+	var flow := _flow(b) / max_flow
 	var rivalry := 1.0 - _share(b)
-	card.bars.append(_stat(box, "Rivales", clampf(rivalry, 0.0, 1.0), col, _rivalry_word(rivalry)))
+	_stat(inner, "coins", "Locales", clampf(rent / 160.0, 0.0, 1.0), col, _land_word(rent))
+	_stat(inner, "people", "Afluencia", clampf(flow, 0.0, 1.0), col, _flow_word(flow))
+	_stat(inner, "trophy", "Competencia", clampf(rivalry, 0.0, 1.0), col, _rivalry_word(rivalry))
+	_stat(inner, "receipt", "Ticket medio", clampf(price / 1.5, 0.0, 1.0), col, _price_word(price).capitalize())
 
 	var facts := HFlowContainer.new()
-	facts.add_theme_constant_override("h_separation", 8)
+	facts.add_theme_constant_override("h_separation", 6)
 	facts.add_theme_constant_override("v_separation", 6)
-	box.add_child(facts)
-	facts.add_child(_chip(_rush_word(b["grupos_por_hora"]), col))
+	inner.add_child(facts)
+	var chip_bg := col.lightened(0.86)
+	facts.add_child(UiStyle.chip(_rush_word(b["grupos_por_hora"]), col.darkened(0.25), "clock", 16, chip_bg))
 	var weekend := _weekend_word(b)
 	if weekend != "":
-		facts.add_child(_chip(weekend, col))
+		facts.add_child(UiStyle.chip(weekend, col.darkened(0.25), "calendar", 16, chip_bg))
 	var season := _season_word(b)
 	if season != "":
-		facts.add_child(_chip(season, col))
+		facts.add_child(UiStyle.chip(season, col.darkened(0.25), "sun", 16, chip_bg))
 	var rules: Dictionary = b.get("normativa", {})
+	if b.has("de_paso"):
+		var outsiders := roundi(float(b["de_paso"]["proporcion"]) * float(b.get("transporte", {}).get("factor", 1.0)) * 100.0)
+		facts.add_child(UiStyle.chip("%d %% viene de fuera" % outsiders, col.darkened(0.25), "pin", 16, chip_bg))
 	if not rules.is_empty():
-		facts.add_child(_chip("Licencia hasta las %02d:00" % (int(rules["ultima_entrada_max"]) % 24), col))
-		facts.add_child(_chip(_neighbors_word(float(rules.get("quejas_ruido", 0.0))), col))
+		facts.add_child(UiStyle.chip("Licencia hasta las %02d:00" % (int(rules["ultima_entrada_max"]) % 24), col.darkened(0.25), "moon", 16, chip_bg))
+		facts.add_child(UiStyle.chip(_neighbors_word(float(rules.get("quejas_ruido", 0.0))), col.darkened(0.25), "bell", 16, chip_bg))
 
 	var population: Dictionary = b["poblacion"]
 	var ids := population.keys()
@@ -442,94 +456,56 @@ func _card(b: Dictionary, index: int, max_flow: float) -> Control:
 	for profile_id in ids.slice(0, 3):
 		var profile: Dictionary = GameData.perfiles[profile_id]
 		parts.append("%s %d%%" % [profile["nombre"], roundi(population[profile_id] * 100.0)])
-	box.add_child(_label("Gente: " + "  ·  ".join(parts), 18, FAINT_INK))
-	var rival_names: PackedStringArray = []
-	for r in b.get("competencia", []):
-		rival_names.append("%s (%s)" % [r["nombre"], String(r["tipo"]).to_lower()])
-	if not rival_names.is_empty():
-		box.add_child(_label("Rivales: " + ", ".join(rival_names), 18, FAINT_INK))
-	if b.has("de_paso"):
-		box.add_child(_label("De fuera: %d %% de la clientela · %s" % [
-				roundi(float(b["de_paso"]["proporcion"]) * float(b.get("transporte", {}).get("factor", 1.0)) * 100.0),
-				b.get("transporte", {}).get("texto", "")], 18, FAINT_INK))
-	box.add_child(_label(b["consejo"], 18, SOFT_INK))
-
-	var push := Control.new()
-	push.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	box.add_child(push)
-
-	var button := Button.new()
-	button.text = "Elegir barrio"
-	button.focus_mode = Control.FOCUS_NONE
-	button.custom_minimum_size = Vector2(0, 62)
-	button.add_theme_font_size_override("font_size", 26)
-	button.add_theme_font_override("font", _bold)
-	for state in ["normal", "hover", "pressed"]:
-		var s := StyleBoxFlat.new()
-		s.set_corner_radius_all(16)
-		s.set_border_width_all(2)
-		s.border_color = INK
-		match state:
-			"hover":
-				s.bg_color = col
-			"pressed":
-				s.bg_color = col.darkened(0.1)
-			_:
-				s.bg_color = col.lightened(0.45)
-		button.add_theme_stylebox_override(state, s)
-	for key in ["font_color", "font_hover_color", "font_pressed_color"]:
-		button.add_theme_color_override(key, INK)
-	button.pressed.connect(Game.choose_barrio.bind(b["id"]))
-	box.add_child(button)
+	inner.add_child(_fact_line("Gente", "  ·  ".join(parts)))
 	return card
 
 
-## Fila de atributo: nombre, barra por segmentos y valor.
-func _stat(parent: Control, caption: String, value: float, col: Color, value_text: String) -> SegBar:
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 12)
-	parent.add_child(row)
-	var name_label := _label(caption, 18, FAINT_INK)
-	name_label.autowrap_mode = TextServer.AUTOWRAP_OFF
-	name_label.custom_minimum_size = Vector2(96, 0)
-	row.add_child(name_label)
-	var bar := SegBar.new(value, col)
-	row.add_child(bar)
-	var val := _label(value_text, 18, INK, true)
-	val.autowrap_mode = TextServer.AUTOWRAP_OFF
-	val.custom_minimum_size = Vector2(92, 0)
-	val.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	row.add_child(val)
-	return bar
+## Ilustración de cabecera de una tarjeta, con las esquinas redondeadas.
+## Si no hay dibujo, un degradado del color de la tarjeta.
+static func card_art(path: String, col: Color, height: float) -> Control:
+	var frame := PanelContainer.new()
+	frame.custom_minimum_size = Vector2(0, height)
+	frame.clip_children = CanvasItem.CLIP_CHILDREN_AND_DRAW
+	frame.add_theme_stylebox_override("panel", UiStyle.box(col.lightened(0.6), 20, 0))
+	frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if ResourceLoader.exists(path):
+		var art := TextureRect.new()
+		art.texture = load(path)
+		art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		art.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		frame.add_child(art)
+	return frame
 
 
-func _label(text: String, size: int, color: Color, bold := false) -> Label:
-	var l := Label.new()
-	l.text = text
-	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	l.add_theme_font_size_override("font_size", size)
-	l.add_theme_color_override("font_color", color)
-	if bold:
-		l.add_theme_font_override("font", _bold)
+func _divider() -> Control:
+	var line := ColorRect.new()
+	line.color = UiStyle.LINE
+	line.custom_minimum_size = Vector2(0, 2)
+	return line
+
+
+func _fact_line(caption: String, text: String) -> Label:
+	var l := UiStyle.label("%s: %s" % [caption, text], 17, SOFT_INK, 600, true)
 	return l
 
 
-func _chip(text: String, col: Color) -> Control:
-	var panel := PanelContainer.new()
-	var style := StyleBoxFlat.new()
-	style.bg_color = col.lightened(0.5)
-	style.set_corner_radius_all(14)
-	style.content_margin_left = 14
-	style.content_margin_right = 14
-	style.content_margin_top = 4
-	style.content_margin_bottom = 4
-	panel.add_theme_stylebox_override("panel", style)
-	var l := Label.new()
-	l.text = text
-	l.add_theme_font_size_override("font_size", 18)
-	l.add_theme_color_override("font_color", INK)
-	panel.add_child(l)
-	return panel
+## Fila de atributo: icono, nombre, barra por segmentos y valor.
+func _stat(parent: Control, icon_name: String, caption: String, value: float, col: Color, value_text: String) -> void:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 10)
+	parent.add_child(row)
+	row.add_child(UiStyle.icon_rect(icon_name, FAINT_INK, 24))
+	var name_label := UiStyle.label(caption, 19, INK, 700)
+	name_label.custom_minimum_size = Vector2(122, 0)
+	row.add_child(name_label)
+	var bar := UiStyle.segments(clampi(roundi(value * 6.0), 1, 6), 6, col, 15, 13)
+	bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(bar)
+	var val := UiStyle.label(value_text, 19, INK, 800)
+	val.custom_minimum_size = Vector2(84, 0)
+	val.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	row.add_child(val)
 
 
 ## Lo caro que es comprar un local en el barrio.
@@ -568,10 +544,10 @@ static func _share(b: Dictionary) -> float:
 
 static func _rivalry_word(rivalry: float) -> String:
 	if rivalry < 0.55:
-		return "Pocos"
+		return "Baja"
 	if rivalry < 0.78:
-		return "Bastantes"
-	return "Muchos"
+		return "Media"
+	return "Alta"
 
 
 ## Cómo cambia el fin de semana respecto a entre semana.

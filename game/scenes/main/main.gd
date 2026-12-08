@@ -40,11 +40,11 @@ func _process(_delta: float) -> void:
 		return
 	_day = day
 	var night := 1.0 - day
-	sun.light_energy = lerpf(0.12, 0.75, day)
-	sun.light_color = Color(0.55, 0.6, 0.95).lerp(Color(1, 0.96, 0.9), day)
+	sun.light_energy = lerpf(0.12, 0.85, day)
+	sun.light_color = Color(0.55, 0.6, 0.95).lerp(Color(1.0, 0.93, 0.82), day)
 	var env := $Environment.environment as Environment
-	env.background_color = Color("141a33").lerp(Color(0.66, 0.75, 0.88), day)
-	env.ambient_light_color = Color(0.36, 0.42, 0.7).lerp(Color(0.86, 0.89, 0.96), day)
+	env.background_color = Color("141a33").lerp(Color("b4d3f0"), day)
+	env.ambient_light_color = Color(0.36, 0.42, 0.7).lerp(Color(0.97, 0.93, 0.88), day)
 	env.ambient_light_energy = lerpf(0.42, 0.35, day)
 	world.finishes.set_night(night)
 	for light in get_tree().get_nodes_in_group("luz_ambiente"):

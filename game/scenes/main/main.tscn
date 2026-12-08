@@ -7,9 +7,9 @@
 
 [sub_resource type="Environment" id="Environment_main"]
 background_mode = 1
-background_color = Color(0.66, 0.75, 0.88, 1)
+background_color = Color(0.706, 0.827, 0.941, 1)
 ambient_light_source = 2
-ambient_light_color = Color(0.86, 0.89, 0.96, 1)
+ambient_light_color = Color(0.97, 0.93, 0.88, 1)
 ambient_light_energy = 0.35
 
 [node name="Main" type="Node3D"]
@@ -19,8 +19,8 @@ script = ExtResource("1_main")
 environment = SubResource("Environment_main")
 
 [node name="Sun" type="DirectionalLight3D" parent="."]
-light_color = Color(1, 0.96, 0.9, 1)
-light_energy = 0.75
+light_color = Color(1, 0.93, 0.82, 1)
+light_energy = 0.85
 shadow_enabled = true
 directional_shadow_max_distance = 40.0
 

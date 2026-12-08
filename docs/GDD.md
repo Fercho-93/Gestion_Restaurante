@@ -414,12 +414,46 @@ Cada evento: condiciones de aparición, probabilidad, efecto y opciones de respu
 
 ## 7. Interfaz (móvil)
 
-- HUD superior: día y hora, velocidad (⏸ ▶ ▶▶ ▶▶▶), dinero, reputación.
-- Barra inferior de accesos: Construir · Personal · Carta · Almacén · Finanzas ·
-  Ciudad.
+### Estética de la interfaz
+
+Claro, cálido y redondeado, como en las maquetas de referencia (elegir barrio, Oficina,
+vista del local y modo Construir). Todo sale de `game/ui/ui_style.gd` (`UiStyle`), que
+también rellena el tema global al arrancar.
+
+- **Letra**: Nunito (600–900), en `game/ui/fonts/` (licencia OFL).
+- **Colores**: texto azul marino (`#24324d`), tarjetas blancas con borde suave y sombra,
+  botón principal **amarillo** (`#ffcf5c`), selección en **azul** (`#4a8fe8`), dinero y
+  confirmar en **verde**, avisos en naranja y errores en rojo. Cada barrio tiene su color
+  (universitario azul, oficinas morado, alternativo rosa, acomodado naranja).
+- **Iconos**: SVG de trazo blanco en `game/ui/icons/`, teñidos por código.
+- **Piezas**: píldoras blancas (fecha, dinero, reputación, energía), chips con icono,
+  barras por segmentos, recuadros de cifras y botones con un borde inferior más grueso.
+- **Oficina**: la única pantalla oscura (azul marino), como la pantalla de un ordenador,
+  con la pestaña elegida en amarillo.
+- **Ilustraciones**: las cabeceras de las tarjetas de barrio (`game/ui/art/`) son de
+  momento recortes de la maqueta; hay que sustituirlas por arte definitivo.
+
+### Pantallas
+
+- **HUD superior**: fecha y hora, velocidad (pausa, normal, rápido, muy rápido), dinero,
+  reputación y energía del gestor. Debajo, el estado del servicio (abierto o cerrado y
+  clientes) y la píldora del gestor (qué está haciendo; al tocarla, hablas con él).
+- **Barra inferior**: Construir · Personal · Carta · Oficina · Barrio. Personal, Carta,
+  Oficina y Barrio mandan al gestor al ordenador y abren esa sección; la Oficina muestra
+  cuántas cosas hay pendientes.
+- **Elegir barrio / local**: tarjetas blancas con ilustración, barras por segmentos
+  (locales, afluencia, competencia, ticket medio), chips con los datos del barrio y una
+  barra inferior con el presupuesto y el botón amarillo.
+- **Modo Construir y Decorar**: cabecera arriba a la izquierda, hoja blanca abajo con
+  pestañas de icono (Mesas, Decoración, Luces, Cocina, Suelos, Paredes, Ventanas,
+  Cuadros, Habitaciones) y una barra de acciones con iconos (girar, comprar, vender...).
+- **Avisos**: píldoras blancas con una campana amarilla; tocarlas lleva la cámara al sitio.
+- **Cierre del día**: tarjeta blanca con las cifras del día, lo que salió mal y la caja.
 - Gestos: arrastrar para mover la cámara, pellizcar para zoom, tocar para
   seleccionar.
 - Botones de al menos 48 dp; zonas seguras de *notch* respetadas.
+- El juego es apaisado (1920 × 1080); las maquetas de referencia son verticales, así que
+  la disposición se adapta a horizontal.
 
 ---
 
