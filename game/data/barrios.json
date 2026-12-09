@@ -27,6 +27,7 @@
 		},
 		"transporte": {"texto": "Metro y autobuses al campus", "factor": 1.1},
 		"normativa": {
+			"licencia_obras": {"tasa": 350, "dias": 2, "probabilidad": 0.85, "max_columnas": 4, "max_filas": 4, "denegacion": "Falta un informe de la facultad sobre la salida de emergencia"},
 			"ultima_entrada_max": 24,
 			"silencio": 24,
 			"quejas_ruido": 0.35,
@@ -62,6 +63,7 @@
 		},
 		"transporte": {"texto": "Aparcamiento fácil, el metro queda lejos", "factor": 0.8},
 		"normativa": {
+			"licencia_obras": {"tasa": 900, "dias": 5, "probabilidad": 0.5, "max_columnas": 2, "max_filas": 3, "denegacion": "La comunidad de vecinos ha presentado alegaciones"},
 			"ultima_entrada_max": 23,
 			"silencio": 23,
 			"quejas_ruido": 1.0,
@@ -98,6 +100,7 @@
 		},
 		"transporte": {"texto": "Metro y mucho ambiente de noche", "factor": 1.15},
 		"normativa": {
+			"licencia_obras": {"tasa": 450, "dias": 3, "probabilidad": 0.7, "max_columnas": 3, "max_filas": 3, "denegacion": "El edificio está protegido y el proyecto no respeta la fachada"},
 			"ultima_entrada_max": 24,
 			"silencio": 23,
 			"quejas_ruido": 0.55,
@@ -134,6 +137,7 @@
 		},
 		"transporte": {"texto": "Metro, cercanías y aparcamientos", "factor": 1.2},
 		"normativa": {
+			"licencia_obras": {"tasa": 600, "dias": 2, "probabilidad": 0.9, "max_columnas": 4, "max_filas": 4, "denegacion": "Falta el estudio de cargas del edificio"},
 			"ultima_entrada_max": 23,
 			"silencio": 24,
 			"quejas_ruido": 0.1,

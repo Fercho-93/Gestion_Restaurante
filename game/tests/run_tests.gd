@@ -53,6 +53,7 @@ func _initialize() -> void:
 	test_inner_walls()
 	test_bathroom_capacity_and_cleaning()
 	test_room_tools()
+	test_local_expansion()
 	await test_camera_follows_fingers()
 	print("\n%d comprobaciones, %d fallos" % [_checks, _failures])
 	quit(1 if _failures > 0 else 0)
@@ -1964,3 +1965,77 @@ func test_room_tools() -> void:
 	check(layout.room_ready(layout.rooms_of("aseos")[0]), "ya funcionan")
 	check(sim.equip_room_at(Vector2i(1, 1)) != "", "no se repite lo ya puesto")
 	check(layout.accessibility_problem() == "", "todo sigue accesible")
+
+
+func test_local_expansion() -> void:
+	var data = load("res://simulation/game_data.gd").new()
+	data.load_all()
+	var local_id: String = data.locales.keys()[0]
+	var sim := RestaurantSim.new(data.sim_data("alternativo", local_id), 9 * 60, 5)
+	data.free()
+	sim.rules = sim.rules.duplicate(true)
+	check(sim.can_expand_local(), "un local comprado se puede ampliar")
+	check(sim.layout.furniture_problem() == "", "el local recién hecho no tiene muebles mal puestos")
+	check(sim.expansion_problem(1, 0) != "", "sin licencia no se amplía")
+	# Licencia: se paga la tasa y la respuesta llega a los días que diga el barrio.
+	var terms := sim.license_terms()
+	var money := sim.finances.money
+	check(sim.request_license() == "", "se pide la licencia")
+	check(is_equal_approx(sim.finances.money, money - float(terms["tasa"])), "la licencia cuesta su tasa")
+	check(sim.license["estado"] == "tramite" and sim.request_license() != "", "no se pide dos veces")
+	sim.rules["licencia_obras"]["probabilidad"] = 0.0
+	sim.minutes = float(int(sim.license["dia_respuesta"]) * RestaurantSim.MINUTES_PER_DAY) - 1.0
+	sim._close_day()
+	check(sim.license["estado"] == "tramite", "aún no ha llegado el día de la respuesta")
+	sim.minutes += 2.0
+	sim._close_day()
+	check(sim.license["estado"] == "denegada" and String(sim.license["motivo"]) != "", "se puede denegar, con motivo")
+	check(sim.request_license() != "", "tras denegarla hay que esperar para volver a pedirla")
+	sim.minutes += 3.0 * RestaurantSim.MINUTES_PER_DAY
+	sim.rules["licencia_obras"]["probabilidad"] = 1.0
+	check(sim.request_license() == "", "pasado el plazo se vuelve a pedir")
+	sim.minutes = float(int(sim.license["dia_respuesta"]) * RestaurantSim.MINUTES_PER_DAY) + 1.0
+	sim._close_day()
+	check(sim.license["estado"] == "aprobada", "se aprueba")
+	# Ampliar: se amuebla un poco, se ensancha y se alarga, y todo sigue en su sitio.
+	sim.free_build = true
+	var tables := 0
+	for y in range(1, sim.layout.size.y - 1):
+		for x in range(1, sim.layout.size.x - 5):
+			if tables < 3 and sim.buy_furniture("mesa_4", Vector2i(x, y), 0) == "":
+				tables += 1
+	sim.free_build = false
+	var old_size := sim.layout.size
+	var old_cells: Dictionary = {}
+	for f in sim.layout.furniture:
+		old_cells[f["uid"]] = [f["tipo"], f["celda"]]
+	var limits := sim.expansion_limits()
+	check(int(limits["columnas"]) > 0 and int(limits["filas"]) > 0, "la licencia deja ampliar")
+	check(sim.expansion_problem(int(limits["columnas"]) + 1, 0) != "", "no más de lo que permite la licencia")
+	var quote := sim.expansion_quote(2, 1)
+	check(int(quote["casillas"]) == (old_size.x + 2) * (old_size.y + 1) - old_size.x * old_size.y, "el presupuesto cuenta las casillas nuevas")
+	var tasas := float(sim.fixed_costs["tasas"])
+	money = sim.finances.money
+	var resized := [false]
+	sim.local_resized.connect(func(): resized[0] = true)
+	var err := sim.expand_local(2, 1)
+	check(err == "", "se amplía el local: " + err)
+	check(resized[0], "avisa de que el local ha cambiado de tamaño")
+	check(sim.layout.size == old_size + Vector2i(2, 1), "el local mide más")
+	check(is_equal_approx(sim.finances.money, money - float(quote["precio"])), "la obra cuesta lo presupuestado")
+	check(float(sim.fixed_costs["tasas"]) > tasas, "los impuestos suben con la superficie")
+	check(sim.license["estado"] == "", "la licencia se gasta")
+	check(sim.layout.furniture.size() == old_cells.size(), "no se pierde ningún mueble")
+	for f in sim.layout.furniture:
+		check(f["tipo"] == old_cells[f["uid"]][0], "el mueble sigue siendo el mismo")
+	check(sim.layout.objects.has("ordenador"), "el ordenador sigue ahí")
+	check(sim.layout.furniture_problem() == "", "todo cabe tras la obra: %s" % sim.layout.furniture_problem())
+	check(sim.layout.accessibility_problem() == "", "sigue siendo accesible")
+	check(sim.layout.tables.size() == tables, "las mesas siguen siendo mesas")
+	# Funciona un rato tras la obra.
+	for i in range(60 * 4):
+		sim.update(0.25)
+	check(true, "la simulación sigue tras ampliar")
+	# Un local de alquiler (sin comprar) no se amplía.
+	var classic := RestaurantSim.new(load_data("alternativo"), 9 * 60, 5)
+	check(not classic.can_expand_local() and classic.request_license() != "", "un local de alquiler no se amplía")

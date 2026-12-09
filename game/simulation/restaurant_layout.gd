@@ -295,7 +295,11 @@ func placement_problem(tipo: String, cell: Vector2i, rot: int, ignore_uid: int =
 			return "Choca con otro mueble"
 		if people.has(c):
 			return "Hay alguien en medio"
-	# Se prueba de verdad: todo el local tiene que seguir siendo accesible.
+	return _with_access_check(tipo, cell, rot, ignore_uid)
+
+
+## Prueba de verdad que con el mueble en su sitio todo el local sigue siendo accesible.
+func _with_access_check(tipo: String, cell: Vector2i, rot: int, ignore_uid: int) -> String:
 	var saved := furniture.duplicate(true)
 	var moving := furniture_by_uid(ignore_uid)
 	if not moving.is_empty():
@@ -308,6 +312,30 @@ func placement_problem(tipo: String, cell: Vector2i, rot: int, ignore_uid: int =
 	furniture.assign(saved)
 	_rebuild()
 	return problem
+
+
+## Comprueba los muebles colocados tal y como están (al ampliar el local, por ejemplo):
+## devuelve "" si todo cabe y se puede pasar, o qué mueble estorba y por qué.
+func furniture_problem() -> String:
+	for f in furniture:
+		var def: Dictionary = catalog.get(f["tipo"], {})
+		if def.get("techo", false):
+			continue
+		var fp := footprint(f["tipo"], f["celda"], f["rot"])
+		var in_kitchen: bool = def.get("zona", "") != ""
+		for c in fp["solid"] + fp["seats"]:
+			if inner_walls.has(c):
+				return "%s: choca con una pared" % def.get("nombre", f["tipo"])
+			if not (kitchen_buildable.has(c) if in_kitchen else buildable.has(c)):
+				return "%s: %s" % [def.get("nombre", f["tipo"]), "ese sitio tiene que quedar libre" if reserved.has(c) else "se quedaría fuera de su sitio"]
+		for g in furniture:
+			if g["uid"] == f["uid"] or catalog.get(g["tipo"], {}).get("techo", false):
+				continue
+			var other := footprint(g["tipo"], g["celda"], g["rot"])
+			for c in fp["solid"] + fp["seats"]:
+				if other["solid"].has(c) or other["seats"].has(c):
+					return "%s: choca con otro mueble" % def.get("nombre", f["tipo"])
+	return accessibility_problem()
 
 
 ## ¿Queda todo el local accesible? (mesas, sillas, pase, puestos, objetos...) "" si sí.

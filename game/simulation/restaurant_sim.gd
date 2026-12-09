@@ -17,6 +17,8 @@ signal layout_changed
 signal rooms_changed
 ## Cambian los suelos o las paredes (solo hay que redibujar el escenario).
 signal finishes_changed
+## El local ha cambiado de tamaño (se ha ampliado): hay que rehacer el escenario entero.
+signal local_resized
 
 const MINUTES_PER_DAY := 24 * 60
 ## Hora a la que llega el pedido diario de materia prima.
@@ -118,6 +120,9 @@ var order_placed := false
 var fixed_costs: Dictionary
 ## Local comprado al empezar ({id, nombre, precio, tasas_dia}); vacío si no se compró.
 var property_local: Dictionary = {}
+## Licencia de obras para ampliar el local: {estado: "" | "tramite" | "aprobada" | "denegada",
+## dia_respuesta, dia_reintento, motivo}.
+var license: Dictionary = { "estado": "" }
 ## Gente que busca trabajo (se renueva cada día): {nombre, velocidad, trato, habilidad, salario_dia}.
 var candidates: Array[Dictionary] = []
 ## Suciedad de la barra (sube con cada copa servida) y quién la está limpiando.
@@ -1210,6 +1215,145 @@ func surround_rect(rect: Rect2i) -> String:
 		finances.spend("obras", cost)
 	_after_layout_change()
 	finishes_changed.emit()
+	return ""
+
+
+# --- Licencia de obras y ampliación -------------------------------------------------
+
+## Condiciones de la licencia en este barrio (tasa, días, probabilidad, máximos...).
+func license_terms() -> Dictionary:
+	var terms := LocalExpansion.DEFAULT_LICENSE.duplicate()
+	terms.merge(rules.get("licencia_obras", {}), true)
+	return terms
+
+
+## ¿Se puede ampliar este local? Solo los locales comprados (los de LocalFactory).
+func can_expand_local() -> bool:
+	return not property_local.is_empty()
+
+
+## Por qué no se puede pedir la licencia ahora ("" si se puede).
+func license_request_problem() -> String:
+	if not can_expand_local():
+		return "Este local no se puede ampliar"
+	match String(license.get("estado", "")):
+		"tramite":
+			return "Ya está pedida: la respuesta llega el día %d" % int(license["dia_respuesta"])
+		"aprobada":
+			return "Ya tienes la licencia aprobada"
+		"denegada":
+			if day() < int(license.get("dia_reintento", 0)):
+				return "Podrás volver a pedirla el día %d" % int(license["dia_reintento"])
+	if finances.money < float(license_terms()["tasa"]):
+		return "No hay dinero para la tasa"
+	return ""
+
+
+## Pide la licencia de obras al ayuntamiento: se paga la tasa y la respuesta llega en unos días.
+func request_license() -> String:
+	var problem := license_request_problem()
+	if problem != "":
+		return problem
+	var terms := license_terms()
+	finances.spend("tasas", float(terms["tasa"]))
+	license = { "estado": "tramite", "dia_respuesta": day() + int(terms["dias"]), "motivo": "" }
+	return ""
+
+
+## Al cerrar el día: si toca, el ayuntamiento responde.
+func _resolve_license() -> void:
+	if license.get("estado", "") != "tramite" or day() < int(license["dia_respuesta"]):
+		return
+	var terms := license_terms()
+	if _license_rng().randf() < float(terms["probabilidad"]):
+		license = { "estado": "aprobada", "motivo": "" }
+		_incident("¡Licencia de obras aprobada! Ya puedes ampliar el local desde Construir")
+	else:
+		license = { "estado": "denegada", "motivo": String(terms["denegacion"]), "dia_reintento": day() + 2 }
+		_incident("Licencia de obras denegada: %s" % String(terms["denegacion"]).to_lower())
+
+
+## Azar propio para la licencia (no altera el resto de la simulación).
+func _license_rng() -> RandomNumberGenerator:
+	var r := RandomNumberGenerator.new()
+	r.seed = hash([day(), "licencia", property_local.get("id", ""), finances.money])
+	return r
+
+
+## Cuánto se puede ampliar todavía: {columnas, filas}.
+func expansion_limits() -> Dictionary:
+	var terms := license_terms()
+	return {
+		"columnas": clampi(LocalExpansion.MAX_WIDTH - layout.size.x, 0, int(terms["max_columnas"])),
+		"filas": clampi(LocalExpansion.MAX_HEIGHT - layout.size.y, 0, int(terms["max_filas"])),
+	}
+
+
+## Lo que cuesta una casilla más: el terreno (al precio del local) y la obra.
+func expansion_cell_price() -> float:
+	var area := float(layout.size.x * layout.size.y)
+	var land := float(property_local.get("precio", 0)) / area if area > 0.0 else 0.0
+	return roundf(land + LocalExpansion.WORK_PER_CELL)
+
+
+## Casillas nuevas y precio de ampliar `dw` columnas y `dh` filas.
+func expansion_quote(dw: int, dh: int) -> Dictionary:
+	var cells := (layout.size.x + dw) * (layout.size.y + dh) - layout.size.x * layout.size.y
+	return { "casillas": cells, "precio": 0.0 if free_build else cells * expansion_cell_price() }
+
+
+## Por qué no se puede ampliar así ("" si se puede). No mira los muebles (eso, expand_local).
+func expansion_problem(dw: int, dh: int) -> String:
+	if not can_expand_local():
+		return "Este local no se puede ampliar"
+	if license.get("estado", "") != "aprobada":
+		return "Necesitas una licencia de obras aprobada"
+	if dw <= 0 and dh <= 0:
+		return "Arrastra una pared hacia fuera para ampliar"
+	var limits := expansion_limits()
+	if dw < 0 or dh < 0 or dw > int(limits["columnas"]) or dh > int(limits["filas"]):
+		return "La licencia no permite tanto"
+	if not groups.is_empty() or not kitchen_queue.is_empty():
+		return "Las obras se hacen con el local vacío: espera a que se vaya la clientela"
+	if float(expansion_quote(dw, dh)["precio"]) > finances.money:
+		return "No hay dinero suficiente"
+	return ""
+
+
+## Amplía el local: compra el terreno, hace la obra y traslada todo. "" si se hizo.
+## La licencia se gasta y los impuestos suben con la superficie.
+func expand_local(dw: int, dh: int) -> String:
+	var problem := expansion_problem(dw, dh)
+	if problem != "":
+		return problem
+	var fresh := LocalExpansion.build(layout, dw, dh)
+	var reason := LocalExpansion.problem(layout, fresh)
+	if reason != "":
+		return reason
+	var quote := expansion_quote(dw, dh)
+	if float(quote["precio"]) > 0.0:
+		finances.spend("obras", float(quote["precio"]))
+	var old_area := float(layout.size.x * layout.size.y)
+	layout = fresh
+	var new_area := float(layout.size.x * layout.size.y)
+	if fixed_costs.has("tasas"):
+		fixed_costs["tasas"] = roundf(float(fixed_costs["tasas"]) * new_area / old_area)
+		property_local["tasas_dia"] = fixed_costs["tasas"]
+	license = { "estado": "" }
+	stains.clear()
+	# Todos a su puesto nuevo (la cocina puede haberse movido).
+	for s in staff:
+		s.task = {}
+		s.tickets.clear()
+	assign_homes(true)
+	manager.stop()
+	manager.mover = Mover.new(layout.manager_home)
+	manager.task = {}
+	_bought_this_session.clear()
+	layout_changed.emit()
+	rooms_changed.emit()
+	finishes_changed.emit()
+	local_resized.emit()
 	return ""
 
 
@@ -2665,6 +2809,7 @@ func _close_day() -> void:
 		finances.spend(k, float(fixed_costs[k]))
 	_apply_today_schedule()
 	_plan_inspection()
+	_resolve_license()
 	var report := finances.close_day()
 	var served: int = day_stats["grupos_servidos"]
 	report.merge(day_stats)
