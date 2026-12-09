@@ -230,6 +230,11 @@ func _open_office(module: String) -> void:
 		computer.show_module(module)
 		return
 	dialogue.close()
+	if not Game.sim.layout.objects.has("ordenador"):
+		# Local diáfano recién comprado: primero hay que hacerse un despacho.
+		Game.sim.announcement.emit("Aún no tienes despacho: constrúyelo con su ordenador", Game.sim.manager.mover.last_cell)
+		computer.build_requested.emit("habitaciones")
+		return
 	_pending_module = module
 	Game.sim.order_manager_use("ordenador")
 	show_info("Yendo al despacho…")
@@ -276,9 +281,15 @@ func _process(delta: float) -> void:
 	chip_label.text = "Abierto" if open else "Cerrado"
 	chip_label.add_theme_color_override("font_color", UiStyle.GREEN.darkened(0.2) if open else UiStyle.MUTED)
 	_service_chip.add_theme_stylebox_override("panel", UiStyle.box(UiStyle.GREEN_SOFT if open else UiStyle.SOFT, 16, 14))
-	stats_label.text = "En sala %d · Atendidos %d · Perdidos %d · En cocina %d" % [
-		sim.customers_inside(), sim.day_stats["clientes_servidos"], sim.day_stats["grupos_perdidos"],
-		sim.kitchen_queue.size() + _dishes_cooking()]
+	var missing := sim.layout.missing_essentials()
+	if not sim.layout.objects.has("ordenador") and sim.layout.open_plan:
+		missing.append("Despacho")
+	if not missing.is_empty() and sim.customers_inside() == 0:
+		stats_label.text = "Para abrir construye: " + " · ".join(missing)
+	else:
+		stats_label.text = "En sala %d · Atendidos %d · Perdidos %d · En cocina %d" % [
+			sim.customers_inside(), sim.day_stats["clientes_servidos"], sim.day_stats["grupos_perdidos"],
+			sim.kitchen_queue.size() + _dishes_cooking()]
 	# Las cosas pendientes del ordenador, en la Oficina de la barra de abajo.
 	_badge_left -= delta
 	if _badge_left <= 0.0:

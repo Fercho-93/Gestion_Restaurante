@@ -599,7 +599,8 @@ func _street_lamp(at: Vector3) -> void:
 
 ## Cafetera sobre la barra, con su lucecita y una taza.
 func _build_coffee_machine() -> void:
-	if not sim.layout.objects.has("cafetera"):
+	# La de fábrica; la que se compra es un mueble más.
+	if not sim.layout._fixed_objects.has("cafetera"):
 		return
 	var c: Vector2i = sim.layout.objects["cafetera"]["celda"]
 	var base := Vector3(c.x, 0.85, c.y)

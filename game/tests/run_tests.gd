@@ -54,6 +54,7 @@ func _initialize() -> void:
 	test_bathroom_capacity_and_cleaning()
 	test_room_tools()
 	test_local_expansion()
+	test_open_plan()
 	await test_camera_follows_fingers()
 	print("\n%d comprobaciones, %d fallos" % [_checks, _failures])
 	quit(1 if _failures > 0 else 0)
@@ -1487,15 +1488,32 @@ func test_buying_a_local() -> void:
 		check(sim.finances.money <= left and sim.finances.money > left - 2000.0, "%s: queda el presupuesto menos el local (y el primer pedido)" % local_id)
 		check(sim.staff.is_empty(), "%s: se empieza sin personal" % local_id)
 		check(not sim.automatic_orders, "%s: los pedidos los hace el gestor" % local_id)
-		check(sim.layout.tables.is_empty() and sim.layout.furniture.size() == 1 and sim.layout.objects.has("ordenador"), "%s: el local viene vacío, solo con el ordenador" % local_id)
+		check(sim.layout.tables.is_empty() and sim.layout.furniture.is_empty() and sim.layout.rooms.is_empty(), "%s: el local viene diáfano, sin nada" % local_id)
+		check(sim.layout.missing_essentials() == ["Cocina", "Despensa"] and not sim.layout.objects.has("ordenador"), "%s: falta la cocina, la despensa y el despacho" % local_id)
 		check(not sim.fixed_costs.has("alquiler") and sim.fixed_costs.has("tasas"), "%s: en propiedad paga tasas, no alquiler" % local_id)
 		check(sim.layout.accessibility_problem() == "", "%s: el local vacío es accesible" % local_id)
 		check(sim.layout.size.x == int(comedor[0]) + 4, "%s: mide lo que dice su comedor" % local_id)
+		# El jugador decide dónde va cada cosa: aquí, todo a la derecha, de un solo gesto cada
+		# habitación (con su equipo básico).
+		var w := sim.layout.size.x
+		var h := sim.layout.size.y
+		var money_before := sim.finances.money
+		check(sim.create_room("despacho", Vector2i(w - 3, h - 2), Vector2i(w - 1, h - 1), { "equipo": true }) == "", "%s: se hace el despacho" % local_id)
+		check(sim.create_room("almacen", Vector2i(w - 3, h - 4), Vector2i(w - 1, h - 3), { "equipo": true }) == "", "%s: se hace la despensa" % local_id)
+		check(sim.layout.missing_essentials() == ["Cocina"], "%s: ya solo falta la cocina" % local_id)
+		var made := sim.create_room("cocina", Vector2i(w - 3, 0), Vector2i(w - 1, h - 5), { "equipo": true, "suelo": true })
+		check(made == "", "%s: se hace la cocina (%s, %d €)" % [local_id, made, int(sim.finances.money)])
+		check(sim.layout.missing_essentials().is_empty() and sim.layout.kitchen_works(), "%s: con cocina, pase y despensa ya se puede abrir (%s)" % [local_id, sim.layout.missing_essentials()])
+		check(sim.layout.objects.has("ordenador") and sim.layout.objects.has("cafetera"), "%s: hay ordenador y cafetera" % local_id)
+		check(sim.finances.money < money_before - 1500.0, "%s: montarlo cuesta dinero (%d €)" % [local_id, int(money_before - sim.finances.money)])
+		check(sim.layout.zone_name_at(Vector2i(w - 2, 1)) == "Cocina", "%s: la cocina es la cocina" % local_id)
+		check(sim.layout.accessibility_problem() == "", "%s: montado sigue siendo accesible" % local_id)
+		sim.finances.money = money_before
 		# Se amuebla con mesas y funciona un servicio entero.
 		sim.free_build = true
 		var placed := 0
 		for y in range(1, sim.layout.size.y - 1):
-			for x in range(1, int(comedor[0]) - 1):
+			for x in range(1, int(comedor[0])):
 				if placed < 12 and sim.buy_furniture("mesa_4", Vector2i(x, y), 0) == "":
 					placed += 1
 		check(placed >= 2, "%s: caben mesas (%d)" % [local_id, placed])
@@ -1580,6 +1598,7 @@ func test_floors_and_walls() -> void:
 ## El camarero y el cocinero con los que antes empezaba la partida (ahora se empieza sin nadie).
 ## Carta completa y despensa llena, con pedidos automáticos (para probar otras cosas).
 func stock_pantry(sim: RestaurantSim) -> void:
+	fit_out(sim)
 	for recipe_id in sim.recipes:
 		sim.add_dish(recipe_id)
 	sim.stock_targets["bebidas"] = 40
@@ -1587,6 +1606,38 @@ func stock_pantry(sim: RestaurantSim) -> void:
 		sim.stock_targets[id] = float(sim.stock_targets[id]) * 3.0
 	sim.automatic_orders = true
 	sim.inventory.restock_to(sim.stock_targets, sim.ingredients)
+
+
+## En un local diáfano monta lo que antes traía de fábrica: la cocina a la derecha (con el pase
+## y la cafetera mirando al comedor, dos fogones y una puerta abajo), la despensa con su
+## estantería y el despacho con el ordenador. Sin cobrar nada.
+func fit_out(sim: RestaurantSim) -> void:
+	var layout := sim.layout
+	if not layout.open_plan or not layout.rooms_of("cocina").is_empty():
+		return
+	var cw := layout.size.x - 4
+	var h := layout.size.y
+	var kh := h - 4
+	var was := sim.free_build
+	sim.free_build = true
+	layout.add_room("cocina", Rect2i(cw, 0, 4, kh))
+	layout.add_room("almacen", Rect2i(cw, kh, 4, 2))
+	layout.add_room("despacho", Rect2i(cw, h - 2, 4, 2))
+	var walls: Array = [Vector2i(cw, 0)]
+	for y in range(3, kh - 1):
+		walls.append(Vector2i(cw, y))
+	layout.set_inner_walls(walls, "pared")
+	layout.set_inner_walls([Vector2i(cw, kh - 1)], "puerta")
+	var ok := sim.buy_furniture("pase", Vector2i(cw, 2), 1) == ""
+	ok = ok and sim.buy_furniture("cafetera", Vector2i(cw, 1), 1) == ""
+	ok = ok and sim.buy_furniture("fogon", Vector2i(cw + 2, 1), 1) == ""
+	ok = ok and sim.buy_furniture("fogon", Vector2i(cw + 2, kh - 2), 1) == ""
+	ok = ok and sim.buy_furniture("estanteria_despensa", Vector2i(cw + 1, kh), 0) == ""
+	ok = ok and sim.buy_furniture("ordenador", Vector2i(cw + 2, h - 1), 0) == ""
+	check(ok and layout.missing_essentials().is_empty(), "se monta la cocina, la despensa y el despacho (%s)" % [layout.missing_essentials()])
+	sim.free_build = was
+	sim.assign_homes(true)
+	sim.manager.mover = Mover.new(layout.manager_home)
 
 
 func give_starting_crew(sim: RestaurantSim) -> void:
@@ -1646,7 +1697,7 @@ func test_rooms() -> void:
 	check(sim.remove_room_at(Vector2i(9, 8)) != "", "no se derriba el despacho con el ordenador dentro")
 	check(sim.remove_room_at(Vector2i(0, 4)) != "", "ni donde no hay habitación")
 	var rooms := _equipped_local(true, 7)
-	check(rooms.layout.rooms.size() == 4, "despacho, ropero, barra y baños (%d)" % rooms.layout.rooms.size())
+	check(rooms.layout.rooms.size() == 6, "cocina, despensa, despacho, ropero, barra y baños (%d)" % rooms.layout.rooms.size())
 	var before := rooms.finances.money
 	check(rooms.create_room("aseos", Vector2i(0, 5), Vector2i(0, 6)) != "", "no se solapan habitaciones")
 	rooms.free_build = false
@@ -1909,11 +1960,12 @@ func test_bathroom_capacity_and_cleaning() -> void:
 	dirty.wc_dirt[room_id] = RestaurantSim.WC_MAX_DIRT
 	check(dirty.usable_bathrooms().is_empty() and dirty.bathroom_capacity() == 0, "muy sucios, los baños no se pueden usar")
 	var complaints := 0
-	var dirty_report := {}
-	dirty.day_closed.connect(func(r: Dictionary): dirty_report.merge(r))
-	while dirty.minutes < 24 * 60:
+	var without := [0]
+	dirty.day_closed.connect(func(r: Dictionary): without[0] += int(r.get("sin_banos", 0)))
+	while dirty.minutes < 3 * 24 * 60 and without[0] == 0:
+		dirty.wc_dirt[room_id] = RestaurantSim.WC_MAX_DIRT
 		dirty.update(0.25)
-	check(dirty_report.get("sin_banos", 0) > 0, "quien necesita el baño fuera de servicio se queja (%d)" % dirty_report.get("sin_banos", 0))
+	check(without[0] > 0, "quien necesita el baño fuera de servicio se queja (%d)" % without[0])
 	var tidy := _equipped_local(true, 5, false)
 	tidy.hire(0)
 	tidy.set_role(tidy.staff.back(), "limpieza")
@@ -1947,17 +1999,19 @@ func test_room_tools() -> void:
 	check(plan["zona"] > 0.0 and plan["suelo"] > 0.0 and plan["equipo"] > 0.0 and plan["paredes"] > 0.0, "el presupuesto desglosa zona, suelo, equipo y paredes")
 	var snap := sim.snapshot()
 	var money := sim.finances.money
+	var doors_before := layout.inner_walls.values().count("puerta")
+	var walls_before := layout.inner_walls.values().count("pared")
 	check(sim.create_room("aseos", Vector2i(0, 0), Vector2i(2, 2), all) == "", "se crean unos baños con todo (%s)" % sim.last_room_note)
 	var room := layout.room_at(Vector2i(1, 1))
 	check(layout.room_ready(room), "salen equipados con inodoro y lavabo")
 	check(layout.stall_cells(room).size() >= 1, "con al menos un puesto")
 	check(layout.floors[Vector2i(1, 1)] == "gres", "con el suelo a juego")
-	check(layout.inner_walls.values().count("puerta") == 1 and layout.inner_walls.values().count("pared") >= 4, "rodeados de paredes con una puerta")
+	check(layout.inner_walls.values().count("puerta") == doors_before + 1 and layout.inner_walls.values().count("pared") >= walls_before + 4, "rodeados de paredes con una puerta")
 	check(layout.accessibility_problem() == "", "y se llega a ellos")
 	check(absf((money - sim.finances.money) - plan["total"]) < 1.0, "se cobra lo que decía el presupuesto (%d)" % int(plan["total"]))
 	# Deshacer devuelve todo: habitación, muebles, suelo, paredes y dinero.
 	sim.restore(snap)
-	check(layout.rooms_of("aseos").is_empty() and layout.inner_walls.is_empty() and layout.furniture.size() == snap["furniture"].size(), "deshacer quita la habitación, las paredes y el equipo")
+	check(layout.rooms_of("aseos").is_empty() and layout.inner_walls == snap["inner"] and layout.furniture.size() == snap["furniture"].size(), "deshacer quita la habitación, las paredes y el equipo")
 	check(is_equal_approx(sim.finances.money, money) and layout.floors[Vector2i(1, 1)] == "vinilico", "y devuelve el dinero y el suelo")
 	check(layout.accessibility_problem() == "", "el local queda bien")
 	# Sin dinero suficiente no se hace nada.
@@ -1982,12 +2036,47 @@ func test_room_tools() -> void:
 	check(layout.accessibility_problem() == "", "todo sigue accesible")
 
 
+## Un local comprado es diáfano: la cocina, la despensa y el despacho los pone el jugador.
+func test_open_plan() -> void:
+	var data = load("res://simulation/game_data.gd").new()
+	data.load_all()
+	var sim := RestaurantSim.new(data.sim_data("universitario", "mediano"), 13 * 60, 3)
+	data.free()
+	for recipe_id in ["ensalada_mixta", "tortilla_patatas"]:
+		sim.add_dish(recipe_id)
+	check(not sim.is_open_for_new_customers(), "sin cocina ni despensa no se abre")
+	check(sim.layout.waiter_homes.size() == 4 and sim.layout.can_stand(sim.layout.manager_home), "los puestos de la sala se buscan solos")
+	var w := sim.layout.size.x
+	check(sim.create_room("cocina", Vector2i(0, 0), Vector2i(1, 1)) != "", "una cocina de 4 casillas es muy pequeña")
+	check(sim.create_room("cocina", Vector2i(w - 3, 0), Vector2i(w - 1, 2)) == "", "se hace una cocina vacía")
+	check(sim.layout.missing_essentials().has("un fogón en la cocina") and sim.layout.missing_essentials().has("un mostrador de pase en la cocina"), "le falta el fogón y el pase")
+	check(sim.build_problem("planta_pequena", Vector2i(w - 2, 1), 0) != "", "en la cocina no va decoración")
+	check(sim.build_problem("fogon", Vector2i(2, 2), 0) != "", "el fogón no va fuera de la cocina")
+	check(sim.build_problem("fogon", Vector2i(w - 2, 0), 0) == "", "el fogón va en la cocina")
+	sim.buy_furniture("fogon", Vector2i(w - 2, 0), 0)
+	check(sim.layout.cook_stations == [Vector2i(w - 2, 1)], "el cocinero se pone delante del fogón")
+	check(sim.buy_furniture("pase", Vector2i(w - 3, 2), 1) == "", "el pase en el borde, mirando al comedor")
+	check(sim.layout.pass_cell == Vector2i(w - 4, 2) and sim.layout.kitchen_works(), "los camareros recogen al otro lado del pase")
+	check(sim.layout.waiter_homes.all(func(c: Vector2i): return sim.layout.room_at(c).is_empty() and c != sim.layout.pass_cell), "los camareros esperan fuera de la cocina")
+	check(sim.remove_room_at(Vector2i(w - 2, 1)) != "", "no se derriba una cocina con su equipo dentro")
+	check(sim.layout.missing_essentials() == ["Despensa"], "ya solo falta la despensa")
+	check(sim.create_room("almacen", Vector2i(w - 3, 4), Vector2i(w - 1, 5), { "equipo": true }) == "", "se hace la despensa con su estantería")
+	check(sim.layout.zone_name_at(Vector2i(w - 2, 5)) == "Despensa", "y se llama Despensa")
+	check(sim.layout.missing_essentials().is_empty() and sim.is_open_for_new_customers(), "con cocina y despensa ya se abre")
+	var pase: Dictionary = sim.layout.furniture.filter(func(f: Dictionary): return f["tipo"] == "pase")[0]
+	sim.groups.append(CustomerGroup.new())
+	check(sim.sell_problem(pase["uid"]) != "", "con clientes dentro no se desmonta la cocina")
+	sim.groups.clear()
+	check(sim.sell_furniture(pase["uid"]) == "" and not sim.is_open_for_new_customers(), "sin pase se vuelve a cerrar")
+
+
 func test_local_expansion() -> void:
 	var data = load("res://simulation/game_data.gd").new()
 	data.load_all()
 	var local_id: String = data.locales.keys()[0]
 	var sim := RestaurantSim.new(data.sim_data("alternativo", local_id), 9 * 60, 5)
 	data.free()
+	fit_out(sim)
 	sim.rules = sim.rules.duplicate(true)
 	check(sim.can_expand_local(), "un local comprado se puede ampliar")
 	check(sim.layout.furniture_problem() == "", "el local recién hecho no tiene muebles mal puestos")
@@ -2044,6 +2133,8 @@ func test_local_expansion() -> void:
 	for f in sim.layout.furniture:
 		check(f["tipo"] == old_cells[f["uid"]][0], "el mueble sigue siendo el mismo")
 	check(sim.layout.objects.has("ordenador"), "el ordenador sigue ahí")
+	check(sim.layout.rooms.size() == 3 and sim.layout.missing_essentials().is_empty() and sim.layout.kitchen_works(), "la cocina, la despensa y el despacho siguen funcionando")
+	check(sim.layout.rooms_of("almacen")[0]["rect"].size.y == 3, "la despensa, que cruzaba por donde se abren las filas, crece con ellas")
 	check(sim.layout.furniture_problem() == "", "todo cabe tras la obra: %s" % sim.layout.furniture_problem())
 	check(sim.layout.accessibility_problem() == "", "sigue siendo accesible")
 	check(sim.layout.tables.size() == tables, "las mesas siguen siendo mesas")

@@ -262,7 +262,8 @@ func hour() -> int:
 
 
 func is_open_for_new_customers() -> bool:
-	return open_today and not menu.is_empty() and hour() >= opening_hour and hour() < last_entry_hour
+	return open_today and not menu.is_empty() and hour() >= opening_hour and hour() < last_entry_hour \
+			and layout.missing_essentials().is_empty()
 
 
 ## Pone en marcha el horario de hoy según el planificador.
@@ -737,6 +738,9 @@ func buy_furniture(tipo: String, cell: Vector2i, rot: int) -> String:
 
 ## Un mueble que no se puede tocar ahora mismo (una mesa con gente...): el motivo, o "".
 func furniture_locked(uid: int) -> String:
+	var def: Dictionary = layout.catalog.get(layout.furniture_by_uid(uid).get("tipo", ""), {})
+	if (def.get("puesto", false) or def.get("pase", false)) and (not groups.is_empty() or not kitchen_queue.is_empty()):
+		return "No se puede tocar la cocina con clientes dentro"
 	var t := layout.table_for(uid)
 	if t != null:
 		if t.group != null:
@@ -845,8 +849,13 @@ func change_wall(key: String, part: String, id: String) -> String:
 	return ""
 
 
-## Tras una reforma, quien iba andando recalcula su camino con los muebles nuevos.
+## Tras una reforma, quien iba andando recalcula su camino con los muebles nuevos (y el
+## personal va a su puesto, que puede haber cambiado: un fogón nuevo, el pase movido...).
 func _after_layout_change() -> void:
+	if (manager.using != "" and not layout.objects.has(manager.using)) \
+			or (manager.target_object != "" and not layout.objects.has(manager.target_object)):
+		manager.stop()
+	assign_homes()
 	for a in agents():
 		var m: Mover = a[0]
 		if not m.path.is_empty():
@@ -1086,7 +1095,7 @@ func create_room(tipo: String, a: Vector2i, b: Vector2i, options: Dictionary = {
 	last_room_note = "; ".join(notes)
 	if id >= 0:
 		finishes_changed.emit()
-		layout_changed.emit()
+		_after_layout_change()
 	return ""
 
 
@@ -1130,7 +1139,7 @@ func remove_room_at(cell: Vector2i) -> String:
 		return problem
 	layout.remove_room(room["id"])
 	finishes_changed.emit()
-	layout_changed.emit()
+	_after_layout_change()
 	return ""
 
 
@@ -2616,7 +2625,7 @@ func manager_cook_cell() -> Vector2i:
 	for c in layout.cook_stations:
 		if not cooks().any(func(s: StaffMember): return s.home == c):
 			return c
-	return layout.cook_stations[0]
+	return layout.cook_stations[0] if not layout.cook_stations.is_empty() else layout.manager_home
 
 
 func _finish_dish(cook, ticket: Dictionary, penalty := 0.0) -> void:

@@ -69,7 +69,9 @@ class PlanView extends Control:
 			if z["nombre"] == "Comedor":
 				var r: Array = z["rect"]
 				var center := base + Vector2(float(r[0]) + float(r[2]) / 2.0, float(r[1]) + float(r[3]) / 2.0) * cell
-				draw_string(font, center + Vector2(-22, 4), "Comedor", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(ink, 0.75))
+				var label := "Espacio diáfano" if zones.size() == 1 else "Comedor"
+				var label_w := font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x
+				draw_string(font, center + Vector2(-label_w / 2.0, 4), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(ink, 0.75))
 			elif z["nombre"] == "Cocina":
 				var r2: Array = z["rect"]
 				var c2 := base + Vector2(float(r2[0]) + float(r2[2]) / 2.0, float(r2[1]) + float(r2[3]) / 2.0) * cell
@@ -108,7 +110,7 @@ func _ready() -> void:
 
 	column.add_child(_header())
 	StartScreen.add_title(column, "Elige tu local",
-			"%s · Con lo que te sobre tendrás que amueblarlo, decorarlo y contratar." % _barrio["nombre"])
+			"%s · Vienen vacíos: tú decides dónde van la cocina, la despensa y el despacho." % _barrio["nombre"])
 	var gap := Control.new()
 	gap.custom_minimum_size = Vector2(0, 18)
 	column.add_child(gap)
@@ -210,7 +212,8 @@ func _card(local_id: String, index: int) -> Control:
 	box.add_child(plan_frame)
 
 	var layout := RestaurantLayout.new(plan, GameData.muebles)
-	var tables := int(layout.dining_cells() / 5.0)
+	# Lo que queda para mesas tras la cocina, la despensa y el despacho (unas 4 columnas).
+	var tables := int((layout.dining_cells() - LocalFactory.BACK_WIDTH * layout.size.y) / 5.0)
 	var facts := HFlowContainer.new()
 	facts.add_theme_constant_override("h_separation", 8)
 	facts.add_theme_constant_override("v_separation", 8)
@@ -267,7 +270,7 @@ func _select(i: int) -> void:
 		color = WARN
 		_note.text = "Te quedará muy poco para muebles, decoración y personal."
 	else:
-		_note.text = "Con lo que sobre amueblarás el local y contratarás personal."
+		_note.text = "Con lo que sobre construirás la cocina y las salas, amueblarás y contratarás."
 	_remaining_value.add_theme_color_override("font_color", color)
 
 

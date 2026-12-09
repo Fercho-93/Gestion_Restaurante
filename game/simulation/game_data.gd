@@ -3,7 +3,7 @@ extends Node
 
 const DATA_DIR := "res://data/"
 ## Dinero con el que empieza una partida nueva: con él se compra el local y se equipa.
-const NEW_GAME_MONEY := 60000
+const NEW_GAME_MONEY := 66000
 ## Cada día se pagan en tasas e impuestos 1/700 del valor del local.
 const TAX_DIVISOR := 700.0
 

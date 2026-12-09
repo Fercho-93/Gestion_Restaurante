@@ -227,9 +227,12 @@ Plan por pasos:
      macetero. De noche el cielo se oscurece, los cristales también y las luces cobran
      protagonismo.
    - ✅ **Habitaciones**: se dibujan en el suelo (dos esquinas) y cuestan por casilla:
-     baños, ropero, barra de bar y despacho. Cada una necesita su equipo, que solo se puede
-     colocar dentro de ella (inodoro y lavabo, perchero, mostrador y taburetes, escritorio con
-     ordenador). El despacho de fábrica es una más y el ordenador es un mueble. Los clientes
+     cocina, despensa, baños, ropero, barra de bar y despacho. Cada una necesita su equipo,
+     que solo se puede colocar dentro de ella (fogón y mostrador de pase, estantería,
+     inodoro y lavabo, perchero, mostrador y taburetes, escritorio con ordenador).
+     En la **cocina** cada fogón es el puesto de un cocinero (trabaja delante) y el pase va en
+     el borde: los camareros recogen los platos por el otro lado. Sin cocina que funcione y sin
+     despensa no se puede abrir; sin despacho no hay ordenador para gestionar. Los clientes
      las usan de verdad: van al baño mientras esperan o comen (sin baños se quejan y baja la
      valoración), el que lidera el grupo deja los abrigos en el ropero, y los que esperan mesa
      se sientan en la barra a tomar algo (dinero extra y más paciencia).
@@ -275,8 +278,9 @@ Plan por pasos:
      volver a pedirla. Con la licencia aprobada aparecen **flechas azules** en las paredes del
      lado abierto y abajo: se **arrastran hacia fuera** y se ve en verde lo que crece, con el
      precio (terreno al precio por casilla del local + 90 € de obra por casilla). Con el tic
-     verde se hace la obra: el comedor gana columnas y filas, la cocina se alarga, almacén y
-     despacho bajan y todo lo construido se traslada a su sitio. La licencia se gasta, los
+     verde se hace la obra: en un local diáfano las columnas nuevas se añaden a la derecha y
+     las filas nuevas justo encima de la franja de la entrada (lo que cruza esa línea, como
+     una habitación o un tabique, se alarga) y todo lo construido se traslada a su sitio. La licencia se gasta, los
      impuestos (IBI y tasas) suben con la superficie, y la obra se hace con el local vacío.
      Si algo estorbaría (un mueble o una habitación sobre un puesto nuevo del personal), lo
      dice para moverlo antes.
@@ -291,10 +295,12 @@ hace la sala. El módulo Personal del ordenador muestra la aptitud de cada uno p
 5. **Vida visual**: día y noche, luces, fachada y calle según el barrio, sonido.
 6. **Empezar de cero**: elegir un local vacío del barrio (tamaño, forma, precio) y montarlo.
    - ✅ Primer paso: tras elegir barrio se **compra un local** (5 tamaños, de 9×8 a 16×14
-     casillas) con un presupuesto inicial de 60.000 € igual para todos; el precio del local
-     se multiplica por lo caro que es el suelo del barrio. El local viene vacío (sin mesas
-     ni decoración), en propiedad (paga tasas, no alquiler) y con un camarero y un cocinero
-     como mínimo hasta que se pueda contratar. Se amuebla con el modo construcción.
+     casillas) con un presupuesto inicial de 66.000 € igual para todos; el precio del local
+     se multiplica por lo caro que es el suelo del barrio. El local es un **espacio diáfano**:
+     solo trae la puerta a la calle. El jugador decide dónde van la cocina, la despensa, el
+     despacho y el resto de habitaciones construyéndolas (con su equipo básico de un gesto);
+     los puestos de espera de la sala y del gestor se buscan solos junto al pase y la entrada.
+     Hasta tener cocina y despensa el local no abre, y arriba se indica lo que falta.
    - Pendiente: contratar personal desde cero, terraza, doble planta y solares vacíos con
      paredes propias.
 
@@ -614,6 +620,10 @@ Hito 1 en curso:
   en coordenadas del mundo), vinílico liso, sombras de contacto suaves bajo cada mueble y
   sombreado en la base de las paredes, sol con sombras más nítidas y luz de relleno fría,
   mapeo de tonos fílmico, brillo suave en las luces y antialiasing (MSAA 2x).
+- ✅ Local diáfano: al comprar el local no hay cocina, despensa ni despacho de fábrica; se
+  construyen como habitaciones donde quiera el jugador. La cocina funciona con fogones (un
+  cocinero por fogón) y un mostrador de pase en su borde; la cafetera es un mueble de cocina.
+  El botón Oficina, sin despacho, lleva a construirlo.
 - Siguiente (por decisión del jugador, antes que la gestión): paso 2 del modo
   construcción, objetos inteligentes y ambiente por mesa y zona.
 

@@ -305,6 +305,10 @@ func _todo_items() -> Array[Dictionary]:
 	var items: Array[Dictionary] = []
 	if sim.finances.money < 0.0:
 		items.append(_todo("urgente", "Estás en números rojos", "Revisa los gastos y los precios de la carta.", "finanzas", "Ver finanzas", _show.bind("finanzas")))
+	var to_build := sim.layout.missing_essentials()
+	if not to_build.is_empty():
+		items.append(_todo("urgente", "Te falta construir: %s" % ", ".join(to_build), "Sin cocina y despensa no puedes abrir. Se hacen en Construir › Habitaciones.",
+				"", "Ir a Construir", _go_build.bind("habitaciones")))
 	if sim.menu.is_empty():
 		items.append(_todo("urgente", "Haz la carta", "Sin ningún plato en la carta no puedes abrir.", "carta", "Elegir platos", _show.bind("carta")))
 	if sim.layout.tables.is_empty():

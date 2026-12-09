@@ -552,7 +552,11 @@ class Icon extends Control:
 				draw_rect(Rect2(Vector2.ZERO, size), Color("e9dfcb"))
 				draw_rect(Rect2(c - Vector2(70, 40), Vector2(140, 80)), Color(tint, 0.55))
 				draw_rect(Rect2(c - Vector2(70, 40), Vector2(140, 80)), tint.darkened(0.3), false, 3.0)
-				draw_string(ThemeDB.fallback_font, c + Vector2(-44, 8), id.to_upper().substr(0, 7), HORIZONTAL_ALIGNMENT_LEFT, -1, 22, tint.darkened(0.6))
+				var room_name: String = String(GameData.habitaciones.get(id, {}).get("nombre", id)).to_upper()
+				var font := UiStyle.font(800)
+				var font_size := 22 if room_name.length() <= 8 else 17
+				var text_w := font.get_string_size(room_name, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+				draw_string(font, c + Vector2(-text_w / 2.0, 8), room_name, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, tint.darkened(0.6))
 			"pared":
 				var brown := Color("8a5a35")
 				var wall := Color("cdbf9f")

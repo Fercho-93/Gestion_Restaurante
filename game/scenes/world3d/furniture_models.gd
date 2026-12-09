@@ -162,8 +162,50 @@ static func build(def: Dictionary, rot: int = 0, ghost: bool = false) -> Node3D:
 			for i in 4:
 				_bush(root, c + Vector3(-0.66 + i * 0.44, 0.52, 0), 0.22, 5, ghost)
 			_flower_bed(root, c + Vector3(0, 0.62, 0.05), 0.75, 14, ghost)
-		"fogon_4", "horno", "plancha", "nevera", "mesa_acero", "fregadero", "lavavajillas", "campana":
+		"fogon", "fogon_4", "horno", "plancha", "nevera", "mesa_acero", "fregadero", "lavavajillas", "campana":
 			_kitchen_item(root, def.get("estilo", ""), ghost)
+		"pase":
+			# Mostrador de acero con encimera de mármol: los platos salen hacia el frente (+z).
+			_box(root, Vector3(0.96, 0.86, 0.7), Vector3(0, 0.43, -0.1), Color("c7ccd1"), ghost)
+			_box(root, Vector3(0.9, 0.08, 0.04), Vector3(0, 0.12, 0.26), Color("8e979f"), ghost)
+			_box(root, Vector3(1.0, 0.05, 0.84), Vector3(0, 0.885, -0.02), Color("f5f3ee"), ghost)
+			# Lámparas que mantienen calientes los platos.
+			for dx in [-0.25, 0.25]:
+				_cyl(root, 0.012, 0.012, 0.5, Vector3(dx, 1.15, -0.25), Color("90a4ae"), ghost)
+			_glow(_box(root, Vector3(0.8, 0.05, 0.16), Vector3(0, 1.4, -0.2), Color("ffb36b"), ghost), ghost)
+			for k in 2:
+				_cyl(root, 0.12, 0.1, 0.03, Vector3(-0.2 + k * 0.4, 0.925, -0.05), CERAMIC, ghost)
+				_sphere(root, 0.06, Vector3(-0.2 + k * 0.4, 0.96, -0.05), [Color("e2a35a"), Color("7fb069")][k], ghost)
+			if not ghost:
+				_light(root, Vector3(0, 1.25, -0.1), 1.6, 0.5)
+		"cafetera":
+			# Mueble bajo de acero con la cafetera encima y unas tazas.
+			_box(root, Vector3(0.9, 0.82, 0.8), Vector3(0, 0.41, -0.05), Color("dfe3e6"), ghost)
+			_box(root, Vector3(0.94, 0.04, 0.84), Vector3(0, 0.84, -0.05), Color("f5f3ee"), ghost)
+			_box(root, Vector3(0.46, 0.44, 0.36), Vector3(0.05, 1.08, -0.15), Color("37474f"), ghost)
+			_box(root, Vector3(0.48, 0.06, 0.38), Vector3(0.05, 1.33, -0.15), Color("263238"), ghost)
+			_box(root, Vector3(0.06, 0.12, 0.06), Vector3(0.05, 0.95, 0.06), Color("90a4ae"), ghost)
+			_glow(_box(root, Vector3(0.05, 0.05, 0.02), Vector3(-0.12, 1.2, 0.04), Color("ef5350"), ghost), ghost)
+			for k in 3:
+				_cyl(root, 0.045, 0.04, 0.08, Vector3(-0.3 + k * 0.1, 0.9, 0.18), Color("fafafa"), ghost)
+		"despensa":
+			# Estantería metálica con cajas, sacos y botes, apoyada en la pared del fondo (-z).
+			var metal := Color("9aa4ad")
+			for corner in [Vector3(-0.44, 0, -0.38), Vector3(0.44, 0, -0.38), Vector3(-0.44, 0, 0.1), Vector3(0.44, 0, 0.1)]:
+				_box(root, Vector3(0.04, 1.5, 0.04), corner + Vector3(0, 0.75, 0), metal, ghost)
+			var goods := [Color("c49a6c"), Color("d8b386"), Color("e8d9c0"), Color("b5885a"), Color("d1495b"), Color("66a182")]
+			for shelf in 4:
+				var y := 0.08 + shelf * 0.44
+				_box(root, Vector3(0.92, 0.03, 0.52), Vector3(0, y, -0.14), metal.lightened(0.15), ghost)
+				if shelf == 3:
+					continue
+				for i in 3:
+					var col: Color = goods[(i + shelf * 2) % goods.size()]
+					var hgt := 0.18 + float((i + shelf) % 3) * 0.05
+					if (i + shelf) % 3 == 1:
+						_cyl(root, 0.08, 0.08, hgt, Vector3(-0.28 + i * 0.28, y + hgt / 2.0 + 0.015, -0.14), col, ghost)
+					else:
+						_box(root, Vector3(0.24, hgt, 0.34), Vector3(-0.28 + i * 0.28, y + hgt / 2.0 + 0.015, -0.14), col, ghost)
 		_:
 			_box(root, Vector3(0.8, 0.8, 0.8), Vector3(0, 0.4, 0), Color("b0bec5"), ghost)
 	if not ghost and not def.get("techo", false):
@@ -216,6 +258,18 @@ static func _kitchen_item(parent: Node3D, style: String, ghost: bool) -> void:
 	var steel := Color("c7ccd1")
 	var dark := Color("3d4248")
 	match style:
+		"fogon":
+			_box(root, Vector3(0.92, 0.78, 0.92), Vector3(0, 0.39, 0), dark, ghost)
+			_box(root, Vector3(0.94, 0.03, 0.94), Vector3(0, 0.795, 0), steel, ghost)
+			for dz in [-0.2, 0.2]:
+				_glow(_box(root, Vector3(0.26, 0.02, 0.26), Vector3(0, 0.82, dz), Color("e2553b"), ghost), ghost)
+			_cyl(root, 0.13, 0.12, 0.16, Vector3(0, 0.91, -0.2), Color("b8bec4"), ghost)
+			_cyl(root, 0.14, 0.12, 0.05, Vector3(0, 0.85, 0.2), Color("2a2d34"), ghost)
+			for dz in [-0.2, 0.2]:
+				_box(root, Vector3(0.04, 0.05, 0.05), Vector3(-0.46, 0.62, dz), Color("b0bec5"), ghost)
+			# Campana encima.
+			_box(root, Vector3(0.8, 0.16, 0.8), Vector3(0.05, 1.55, 0), steel, ghost)
+			_box(root, Vector3(0.26, 0.5, 0.26), Vector3(0.15, 1.85, 0), Color("aab1b7"), ghost)
 		"fogon_4":
 			_box(root, Vector3(0.92, 0.78, 0.92), Vector3(0, 0.39, 0), dark, ghost)
 			for dx in [-0.2, 0.2]:

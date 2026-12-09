@@ -1,5 +1,34 @@
 [
 	{
+		"id": "cocina",
+		"nombre": "Cocina",
+		"color": "9fd3dc",
+		"precio_casilla": 15,
+		"minimo": 6,
+		"necesita": [
+			"fogon",
+			"pase"
+		],
+		"dentro_de": "la cocina",
+		"descripcion": "Donde se cocina. Necesita un fogón por cocinero y un mostrador de pase en el borde para sacar los platos. Sin cocina no puedes abrir.",
+		"suelo": "cocina",
+		"creada": "creada"
+	},
+	{
+		"id": "almacen",
+		"nombre": "Despensa",
+		"color": "c9b89c",
+		"precio_casilla": 10,
+		"minimo": 2,
+		"necesita": [
+			"estanteria_despensa"
+		],
+		"dentro_de": "la despensa",
+		"descripcion": "Aquí se guarda lo que traen los proveedores. Sin despensa no puedes abrir.",
+		"suelo": "cocina",
+		"creada": "creada"
+	},
+	{
 		"id": "aseos",
 		"nombre": "Baños",
 		"color": "8ec1ec",
