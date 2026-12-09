@@ -209,13 +209,28 @@ func _pose_for_task(bot: Bot, mover: Mover, task: Dictionary) -> void:
 
 ## Platos sucios en las mesas sin recoger y manchas en el suelo.
 ## Mesas, sillas y decoración, según los muebles que hay ahora en el local.
+var _hidden_uid := -1
+
+
 func _rebuild_placed_furniture() -> void:
 	for child in _furniture_root.get_children():
 		child.queue_free()
 	for f in sim.layout.furniture:
 		var model := FurnitureModels.build(sim.layout.catalog[f["tipo"]], f["rot"])
 		model.position = Vector3(f["celda"].x, 0, f["celda"].y)
+		model.set_meta("uid", f["uid"])
+		model.visible = f["uid"] != _hidden_uid
 		_furniture_root.add_child(model)
+
+
+## Esconde el mueble que se ha levantado en el modo construcción (-1: ninguno).
+func hide_furniture(uid: int) -> void:
+	if uid == _hidden_uid:
+		return
+	_hidden_uid = uid
+	for model in _furniture_root.get_children():
+		if not model.is_queued_for_deletion():
+			model.visible = model.get_meta("uid", -2) != uid
 
 
 func _sync_dirt() -> void:

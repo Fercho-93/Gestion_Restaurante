@@ -1238,15 +1238,21 @@ func license_request_problem() -> String:
 		return "Este local no se puede ampliar"
 	match String(license.get("estado", "")):
 		"tramite":
-			return "Ya está pedida: la respuesta llega el día %d" % int(license["dia_respuesta"])
+			return "Ya está pedida: la respuesta llega %s" % when(int(license["dia_respuesta"]))
 		"aprobada":
 			return "Ya tienes la licencia aprobada"
 		"denegada":
 			if day() < int(license.get("dia_reintento", 0)):
-				return "Podrás volver a pedirla el día %d" % int(license["dia_reintento"])
+				return "Podrás volver a pedirla %s" % when(int(license["dia_reintento"]))
 	if finances.money < float(license_terms()["tasa"]):
 		return "No hay dinero para la tasa"
 	return ""
+
+
+## "mañana" o "en 3 días", hasta ese día.
+func when(target_day: int) -> String:
+	var n := target_day - day()
+	return "mañana" if n <= 1 else "en %d días" % n
 
 
 ## Pide la licencia de obras al ayuntamiento: se paga la tasa y la respuesta llega en unos días.

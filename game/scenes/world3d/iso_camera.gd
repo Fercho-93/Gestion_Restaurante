@@ -46,6 +46,26 @@ func fit_layout(layout_size: Vector2i) -> void:
 	focus(Vector3(layout_size.x / 2.0 - 1.0, 0, layout_size.y / 2.0))
 
 
+## Encuadra un rectángulo del suelo (en casillas) dentro de una zona de la pantalla.
+func frame_area(ground: Rect2, screen_area: Rect2) -> void:
+	bounds = bounds.merge(ground)
+	target = Vector3(ground.get_center().x, 0, ground.get_center().y)
+	_apply()
+	for i in 2:
+		var box := Rect2(unproject_position(Vector3(ground.position.x, 0, ground.position.y)), Vector2.ZERO)
+		for corner in [Vector2(ground.end.x, ground.position.y), ground.end, Vector2(ground.position.x, ground.end.y)]:
+			box = box.expand(unproject_position(Vector3(corner.x, 0, corner.y)))
+		var scale := maxf(box.size.x / screen_area.size.x, box.size.y / screen_area.size.y)
+		size = clampf(size * scale, MIN_SIZE, MAX_SIZE)
+		_apply()
+	var box2 := Rect2(unproject_position(Vector3(ground.position.x, 0, ground.position.y)), Vector2.ZERO)
+	for corner in [Vector2(ground.end.x, ground.position.y), ground.end, Vector2(ground.position.x, ground.end.y)]:
+		box2 = box2.expand(unproject_position(Vector3(corner.x, 0, corner.y)))
+	target += screen_to_ground(box2.get_center()) - screen_to_ground(screen_area.get_center())
+	target.y = 0.0
+	_apply()
+
+
 func focus(point: Vector3) -> void:
 	target = point
 	_apply()

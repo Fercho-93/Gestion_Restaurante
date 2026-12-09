@@ -3,10 +3,15 @@ extends Node3D
 ## Modo construcción: con el juego en pausa se compran, colocan, giran, mueven y venden
 ## muebles. Muestra un "fantasma" del mueble y sus casillas en verde (se puede) o rojo (no
 ## se puede, con el motivo). La interfaz (BuildPanel) solo llama a estas funciones.
+##
+## Decorar: tocar un mueble lo levanta; se arrastra con el dedo, se gira y se acepta con el
+## tic verde (o se quita con el aspa roja). Construir: las habitaciones y paredes se dibujan
+## arrastrando y quedan como plano hasta aceptarlas; ampliar el local se hace arrastrando
+## las flechas de sus paredes (con licencia de obras).
 
 signal changed
 
-enum Mode { NADA, COLOCANDO, ELEGIDO, PINTANDO, PARED, HABITACION, TABIQUE }
+enum Mode { NADA, COLOCANDO, PINTANDO, PARED, HABITACION, TABIQUE, AMPLIAR }
 
 const OK_COLOR := Color(0.3, 0.85, 0.4, 0.55)
 const BAD_COLOR := Color(0.95, 0.3, 0.3, 0.55)
@@ -43,6 +48,16 @@ var dragging := false
 var _preview_cells: Array[Vector2i] = []
 var _preview_ring: Array[Vector2i] = []
 var _preview_ok := false
+## Plano dibujado (habitación o pared) a la espera del tic verde.
+var pending := false
+## Dónde estaba el mueble levantado (para devolverlo) y si se está llevando con el dedo.
+var origin_cell := Vector2i.ZERO
+var origin_rot := 0
+var carrying := false
+var _grab_offset := Vector2i.ZERO
+## Ampliación del local que se está preparando: columnas y filas de más.
+var exp_dw := 0
+var exp_dh := 0
 ## Fotos para deshacer (la última es el estado anterior a la última reforma).
 var _undo: Array[Dictionary] = []
 const MAX_UNDO := 25
@@ -77,7 +92,9 @@ func setup(restaurant_sim: RestaurantSim, iso_camera: IsoCamera, room_finishes: 
 		_area.add_child(_tile(c, AREA_COLOR, 0.012))
 	for c in sim.layout.kitchen_buildable:
 		_area.add_child(_tile(c, KITCHEN_AREA_COLOR, 0.012))
-	sim.layout_changed.connect(_refresh)
+	sim.layout_changed.connect(func():
+		if not carrying:
+			_refresh())
 
 
 func enter() -> void:
@@ -90,7 +107,7 @@ func enter() -> void:
 	sim.stop_manager()
 	_area.visible = true
 	_undo.clear()
-	message = "Elige un mueble abajo o toca uno del local para moverlo o venderlo."
+	message = "Toca un mueble para cogerlo o elige uno abajo para comprarlo."
 	_set_mode(Mode.NADA)
 
 
@@ -107,9 +124,11 @@ func exit() -> void:
 
 ## Elegir un mueble del catálogo para colocarlo.
 func choose(new_tipo: String) -> void:
+	_put_back()
+	var was_lifted := uid != -1
 	tipo = new_tipo
 	uid = -1
-	if mode != Mode.COLOCANDO:
+	if mode != Mode.COLOCANDO or was_lifted:
 		rot = 0
 		var center := camera.screen_to_ground(get_viewport().get_visible_rect().size * Vector2(0.5, 0.42))
 		cell = _nearest_buildable(Vector2i(roundi(center.x), roundi(center.z)))
@@ -119,6 +138,7 @@ func choose(new_tipo: String) -> void:
 
 ## Elegir un suelo para pintar.
 func choose_floor(id: String) -> void:
+	_put_back()
 	floor_material = id
 	message = ""
 	_set_mode(Mode.PINTANDO)
@@ -131,6 +151,7 @@ func set_brush(new_brush: String) -> void:
 
 ## Elegir qué poner en las paredes ("estilo", "abertura" o "adorno"; id "" = quitar).
 func choose_wall(part: String, id: String) -> void:
+	_put_back()
 	wall_part = part
 	wall_id = id
 	message = ""
@@ -139,6 +160,7 @@ func choose_wall(part: String, id: String) -> void:
 
 ## Elegir una habitación para dibujarla (tipo "" = derribar la que se toque).
 func choose_room(tipo: String) -> void:
+	_put_back()
 	room_type = tipo
 	room_corner = Vector2i(-999, -999)
 	message = ""
@@ -154,6 +176,7 @@ func choose_room(tipo: String) -> void:
 
 
 func choose_inner(tool: String) -> void:
+	_put_back()
 	inner_tool = tool
 	inner_corner = Vector2i(-999, -999)
 	message = ""
@@ -190,7 +213,7 @@ func undo() -> void:
 		return
 	sim.restore(_undo.pop_back())
 	message = "Deshecho."
-	_set_mode(Mode.NADA if mode == Mode.ELEGIDO else mode)
+	_set_mode(Mode.NADA if mode == Mode.COLOCANDO and uid != -1 else mode)
 
 
 func set_room_option(option: String, on: bool) -> void:
@@ -224,6 +247,7 @@ func drag_begin(screen_pos: Vector2) -> void:
 	if not is_drag_tool():
 		return
 	dragging = true
+	pending = false
 	drag_from = _cell_at(screen_pos)
 	drag_to = drag_from
 	room_corner = Vector2i(-999, -999)
@@ -251,18 +275,74 @@ func drag_cancel() -> void:
 	_refresh()
 
 
-## Suelta: si la vista previa estaba en verde, se construye.
+## Suelta: queda el plano dibujado, a la espera del tic verde (o del aspa roja).
 func drag_end(screen_pos: Vector2) -> void:
 	if not dragging:
 		return
 	drag_to = _cell_at(screen_pos)
-	_update_preview()
 	dragging = false
+	_set_pending(drag_from, drag_to)
+
+
+func _set_pending(a: Vector2i, b: Vector2i) -> void:
+	drag_from = a
+	drag_to = b
+	room_corner = Vector2i(-999, -999)
+	inner_corner = Vector2i(-999, -999)
+	pending = true
+	_update_preview()
+	_refresh()
+
+
+## Tic verde del plano: se construye.
+func accept_plan() -> void:
+	if not pending:
+		return
+	_update_preview()
+	if not _preview_ok:
+		_refresh()
+		return
+	pending = false
 	if mode == Mode.HABITACION:
 		_make_room(drag_from, drag_to)
 	else:
 		_make_wall(drag_from, drag_to)
 	_refresh()
+
+
+## Aspa roja del plano: se descarta.
+func discard_plan() -> void:
+	pending = false
+	message = ""
+	_refresh()
+
+
+func plan_ok() -> bool:
+	return _preview_ok
+
+
+## Centro del plano o del mueble en el mundo, para poner al lado sus botones.
+func focus_point() -> Vector3:
+	if mode == Mode.COLOCANDO:
+		var fp := sim.layout.footprint(tipo, cell, rot)
+		return _center_of(fp["solid"] + fp["seats"], 1.1)
+	if pending:
+		return _center_of(_preview_cells, 0.4)
+	if mode == Mode.AMPLIAR:
+		var w := float(sim.layout.size.x + exp_dw)
+		var h := float(sim.layout.size.y + exp_dh)
+		return Vector3(w - 0.5, 0.0, h - 0.5)
+	return Vector3.ZERO
+
+
+static func _center_of(cells: Array, height: float) -> Vector3:
+	if cells.is_empty():
+		return Vector3.ZERO
+	var sum := Vector2.ZERO
+	for c in cells:
+		sum += Vector2(c)
+	sum /= cells.size()
+	return Vector3(sum.x, height, sum.y)
 
 
 ## Calcula qué se vería: las casillas y si se puede, con el precio.
@@ -351,31 +431,120 @@ func tap(screen_pos: Vector2) -> void:
 	if mode == Mode.PINTANDO:
 		_tap_floor(screen_pos)
 		return
-	var ground := camera.screen_to_ground(screen_pos)
-	var c := Vector2i(roundi(ground.x), roundi(ground.z))
+	if mode == Mode.AMPLIAR:
+		return
+	var c := _cell_at(screen_pos)
+	var here := sim.layout.furniture_all_at(c)
 	if mode == Mode.COLOCANDO:
+		if _in_ghost(c):
+			# Un toque sobre el propio mueble: si hay otro en la casilla (una lámpara colgante
+			# sobre una mesa), se pasa a ese.
+			if uid != -1 and not _moved() and here.size() > 1:
+				for i in here.size():
+					if here[i]["uid"] == uid:
+						lift(here[(i + 1) % here.size()]["uid"])
+						return
+			return
+		# Otro mueble: si el levantado no se ha tocado, se cambia a ese; si no (o si es uno
+		# nuevo), se lleva allí.
+		if not here.is_empty() and uid != -1 and not _moved() and here[0]["uid"] != uid:
+			_put_back()
+			lift(here[0]["uid"])
+			return
 		cell = c
 		message = ""
 		_refresh()
 		return
-	var here := sim.layout.furniture_all_at(c)
 	if here.is_empty():
 		message = "Ahí no hay ningún mueble. Elige uno abajo para comprarlo."
 		_set_mode(Mode.NADA)
 		return
-	# Si hay dos cosas en la casilla (una mesa y una lámpara colgante), tocar otra vez pasa a la siguiente.
-	var f: Dictionary = here[0]
-	if mode == Mode.ELEGIDO:
-		for i in here.size():
-			if here[i]["uid"] == uid:
-				f = here[(i + 1) % here.size()]
-				break
-	uid = f["uid"]
+	lift(here[0]["uid"])
+
+
+## Levanta un mueble del local para moverlo, girarlo o quitarlo.
+func lift(furniture_uid: int) -> bool:
+	var f := sim.layout.furniture_by_uid(furniture_uid)
+	if f.is_empty():
+		return false
+	var locked := sim.furniture_locked(furniture_uid)
+	if locked != "":
+		message = "%s: %s" % [_name(f["tipo"]), locked.to_lower()]
+		_set_mode(Mode.NADA)
+		return false
 	tipo = f["tipo"]
+	uid = furniture_uid
 	cell = f["celda"]
 	rot = f["rot"]
+	origin_cell = cell
+	origin_rot = rot
 	message = ""
-	_set_mode(Mode.ELEGIDO)
+	if mode == Mode.COLOCANDO:
+		_refresh()
+	else:
+		_set_mode(Mode.COLOCANDO)
+	return true
+
+
+## ¿Se ha movido o girado el mueble levantado?
+func _moved() -> bool:
+	return uid != -1 and (cell != origin_cell or rot != origin_rot)
+
+
+## El mueble que está levantado (y no hay que dibujar en su sitio), o -1.
+func lifted_uid() -> int:
+	return uid if active and mode == Mode.COLOCANDO else -1
+
+
+## Deja donde estaba el mueble levantado, sin cambios.
+func _put_back() -> void:
+	if mode == Mode.COLOCANDO and uid != -1:
+		cell = origin_cell
+		rot = origin_rot
+
+
+## ¿Está la casilla en el mueble levantado?
+func _in_ghost(c: Vector2i) -> bool:
+	var fp := sim.layout.footprint(tipo, cell, rot)
+	return c in fp["solid"] or c in fp["seats"]
+
+
+## ¿Empieza aquí un arrastre de mueble? Sobre el levantado, o sobre uno del local.
+func carry_hit(screen_pos: Vector2) -> bool:
+	if not active or mode in [Mode.PINTANDO, Mode.PARED, Mode.HABITACION, Mode.TABIQUE, Mode.AMPLIAR]:
+		return false
+	var c := _cell_at(screen_pos)
+	if mode == Mode.COLOCANDO and _in_ghost(c):
+		return true
+	if mode == Mode.COLOCANDO and (uid == -1 or _moved()):
+		return false
+	return not sim.layout.furniture_all_at(c).is_empty()
+
+
+func carry_begin(screen_pos: Vector2) -> void:
+	var c := _cell_at(screen_pos)
+	if not (mode == Mode.COLOCANDO and _in_ghost(c)):
+		_put_back()
+		var here := sim.layout.furniture_all_at(c)
+		if here.is_empty() or not lift(here[0]["uid"]):
+			return
+	carrying = true
+	_grab_offset = c - cell
+
+
+func carry_update(screen_pos: Vector2) -> void:
+	if not carrying:
+		return
+	var to := _cell_at(screen_pos) - _grab_offset
+	if to != cell:
+		cell = to
+		message = ""
+		_refresh()
+
+
+func carry_end() -> void:
+	carrying = false
+	_refresh()
 
 
 ## Paredes interiores: líneas (dos toques), puertas, derribos y rodear una habitación.
@@ -386,11 +555,13 @@ func _tap_inner(screen_pos: Vector2) -> void:
 	match inner_tool:
 		"pared":
 			if inner_corner == Vector2i(-999, -999):
+				pending = false
 				inner_corner = c
 				message = "Toca dónde acaba la pared."
 				_refresh()
 				return
-			_make_wall(inner_corner, c)
+			_set_pending(inner_corner, c)
+			return
 		"puerta":
 			var snap := _checkpoint()
 			result = sim.build_inner([c], "puerta")
@@ -433,12 +604,12 @@ func _tap_room(screen_pos: Vector2) -> void:
 		_refresh()
 		return
 	if room_corner == Vector2i(-999, -999):
+		pending = false
 		room_corner = c
 		message = "Toca la esquina de enfrente para cerrar la habitación (o arrastra)."
 		_refresh()
 		return
-	_make_room(room_corner, c)
-	_refresh()
+	_set_pending(room_corner, c)
 
 
 func _tap_floor(screen_pos: Vector2) -> void:
@@ -507,18 +678,11 @@ func _tap_wall(screen_pos: Vector2) -> void:
 func turn() -> void:
 	if mode == Mode.COLOCANDO:
 		rot = posmod(rot + 1, 4)
-		_refresh()
-	elif mode == Mode.ELEGIDO:
-		var result := sim.move_furniture(uid, cell, posmod(rot + 1, 4))
-		if result == "":
-			rot = posmod(rot + 1, 4)
-			message = "Girado."
-		else:
-			message = "No se puede girar: " + result.to_lower()
+		message = ""
 		_refresh()
 
 
-## Comprar el mueble nuevo o dejar el que se mueve en su sitio nuevo.
+## Tic verde: comprar el mueble nuevo o dejar el levantado en su sitio nuevo.
 func confirm() -> void:
 	if mode != Mode.COLOCANDO:
 		return
@@ -528,36 +692,33 @@ func confirm() -> void:
 		var result := sim.buy_furniture(tipo, cell, rot)
 		if result == "":
 			_commit(snap)
-			message = "Comprado: %s%s. Toca otro sitio para poner otro igual." % [_name(tipo), "" if price == 0.0 else " (%d €)" % int(price)]
+			message = "Comprado: %s%s. Toca otro sitio para poner otro igual." % [_name(tipo), "" if price == 0.0 else " (−%d €)" % int(price)]
 		else:
 			message = result
 		_refresh()
+		return
+	if not _moved():
+		message = ""
+		_set_mode(Mode.NADA)
+		return
+	var snap2 := _checkpoint()
+	var result2 := sim.move_furniture(uid, cell, rot)
+	if result2 == "":
+		_commit(snap2)
+		message = "%s colocado." % _name(tipo)
+		_set_mode(Mode.NADA)
 	else:
-		var snap2 := _checkpoint()
-		var result := sim.move_furniture(uid, cell, rot)
-		if result == "":
-			_commit(snap2)
-			message = "Movido."
-			_set_mode(Mode.ELEGIDO)
-		else:
-			message = result
-			_refresh()
-
-
-func start_move() -> void:
-	if mode != Mode.ELEGIDO:
-		return
-	var locked := sim.furniture_locked(uid)
-	if locked != "":
-		message = locked
+		message = result2
 		_refresh()
+
+
+## Aspa roja: el mueble nuevo se descarta; el del local se vende.
+func remove() -> void:
+	if mode != Mode.COLOCANDO:
 		return
-	message = "Toca dónde quieres ponerlo."
-	_set_mode(Mode.COLOCANDO)
-
-
-func sell() -> void:
-	if mode != Mode.ELEGIDO:
+	if uid == -1:
+		message = ""
+		_set_mode(Mode.NADA)
 		return
 	var value := sim.resale_value(uid)
 	var snap := _checkpoint()
@@ -571,9 +732,88 @@ func sell() -> void:
 		_refresh()
 
 
+## Lo que se recupera al quitar el mueble levantado (0 si es nuevo).
+func removal_value() -> float:
+	return sim.resale_value(uid) if mode == Mode.COLOCANDO and uid != -1 else 0.0
+
+
+## Devuelve el mueble a su sitio (o descarta el nuevo) y suelta la herramienta.
 func cancel() -> void:
+	_put_back()
 	message = ""
+	pending = false
 	_set_mode(Mode.NADA)
+
+
+# --- Ampliar el local ----------------------------------------------------------------
+
+func choose_expand() -> void:
+	_put_back()
+	exp_dw = 0
+	exp_dh = 0
+	message = ""
+	_set_mode(Mode.AMPLIAR)
+
+
+## ¿Se pueden arrastrar ya las paredes? (licencia aprobada)
+func can_drag_walls() -> bool:
+	return active and mode == Mode.AMPLIAR and sim.license.get("estado", "") == "aprobada"
+
+
+## Dónde están las flechas para arrastrar las paredes: "x" (la de la derecha) e "y" (la de abajo).
+func wall_handle(axis: String) -> Vector3:
+	var w := float(sim.layout.size.x + exp_dw)
+	var h := float(sim.layout.size.y + exp_dh)
+	if axis == "x":
+		return Vector3(w - 0.5 + 0.8, 0.05, h / 2.0 - 0.5)
+	return Vector3(w / 2.0 - 0.5, 0.05, h - 0.5 + 0.8)
+
+
+## Arrastrar una pared: cuántas columnas o filas de más, sin pasarse de la licencia.
+func drag_wall(axis: String, screen_pos: Vector2) -> void:
+	var ground := camera.screen_to_ground(screen_pos)
+	var limits := sim.expansion_limits()
+	if axis == "x":
+		var dw := clampi(roundi(ground.x - (sim.layout.size.x - 0.5) - 0.3), 0, int(limits["columnas"]))
+		if dw == exp_dw:
+			return
+		exp_dw = dw
+	else:
+		var dh := clampi(roundi(ground.z - (sim.layout.size.y - 0.5) - 0.3), 0, int(limits["filas"]))
+		if dh == exp_dh:
+			return
+		exp_dh = dh
+	message = ""
+	_refresh()
+
+
+func expansion_problem() -> String:
+	return sim.expansion_problem(exp_dw, exp_dh)
+
+
+## Tic verde de la ampliación: se hace la obra (la escena se rehace al cambiar el local).
+func accept_expansion() -> void:
+	var quote := sim.expansion_quote(exp_dw, exp_dh)
+	var dw := exp_dw
+	var dh := exp_dh
+	exp_dw = 0
+	exp_dh = 0
+	message = "¡Obra terminada! El local tiene %d casillas más%s." % [int(quote["casillas"]), "" if float(quote["precio"]) <= 0.0 else " (−%d €)" % int(quote["precio"])]
+	var result := sim.expand_local(dw, dh)
+	if result != "":
+		exp_dw = dw
+		exp_dh = dh
+		message = result
+		_refresh()
+		return
+	_undo.clear()
+
+
+func discard_expansion() -> void:
+	exp_dw = 0
+	exp_dh = 0
+	message = ""
+	_refresh()
 
 
 func display_name() -> String:
@@ -585,6 +825,9 @@ func _name(t: String) -> String:
 
 
 func _set_mode(new_mode: Mode) -> void:
+	if new_mode != mode:
+		pending = false
+		carrying = false
 	mode = new_mode
 	if mode == Mode.NADA:
 		uid = -1
@@ -615,7 +858,7 @@ func _refresh() -> void:
 		add_child(_ghost)
 		_draw_footprint(OK_COLOR if problem == "" else BAD_COLOR)
 	elif mode == Mode.TABIQUE or mode == Mode.HABITACION:
-		if dragging:
+		if dragging or pending:
 			for c in _preview_cells:
 				_tiles.add_child(_tile(c, OK_COLOR if _preview_ok else BAD_COLOR, 0.02))
 			for c in _preview_ring:
@@ -624,14 +867,13 @@ func _refresh() -> void:
 			_tiles.add_child(_tile(inner_corner, PICK_COLOR, 0.02))
 		elif mode == Mode.HABITACION and room_corner != Vector2i(-999, -999):
 			_tiles.add_child(_tile(room_corner, PICK_COLOR, 0.02))
-	elif mode == Mode.ELEGIDO:
-		var f := sim.layout.furniture_by_uid(uid)
-		if f.is_empty():
-			mode = Mode.NADA
-		else:
-			cell = f["celda"]
-			rot = f["rot"]
-			_draw_footprint(PICK_COLOR)
+	elif mode == Mode.AMPLIAR and (exp_dw > 0 or exp_dh > 0):
+		var color := OK_COLOR if expansion_problem() == "" else BAD_COLOR
+		var size := sim.layout.size
+		for x in range(size.x + exp_dw):
+			for y in range(size.y + exp_dh):
+				if x >= size.x or y >= size.y:
+					_tiles.add_child(_tile(Vector2i(x, y), color, 0.02))
 	changed.emit()
 
 

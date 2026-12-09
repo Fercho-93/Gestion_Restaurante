@@ -19,6 +19,8 @@ var sim: RestaurantSim:
 var _sim: RestaurantSim
 ## Barrio elegido en la portada, a la espera de elegir local.
 var pending_barrio := ""
+## Al rehacer la escena tras una obra: volver al modo construcción en esta pestaña.
+var resume_build: Dictionary = {}
 
 
 ## Paso 1: se elige barrio y se pasa a elegir el local.

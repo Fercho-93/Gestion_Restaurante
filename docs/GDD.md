@@ -253,6 +253,34 @@ Plan por pasos:
      hecha y **Deshacer** devuelve el local y el dinero a como estaban antes de cada reforma
      (hasta 25 pasos).
 
+4. ✅ **Decorar y Construir, dinámico y flexible** (estilo de los juegos de vida y
+   construcción para móvil). La hoja de abajo se separa en **Decorar** (Mesas, Decoración,
+   Luces, Cocina, Suelos, Paredes, Ventanas, Cuadros) y **Construir** (Habitaciones,
+   Tabiques, Ampliar local).
+   - **Decorar**: tocar un mueble lo **levanta** (desaparece de su sitio y queda el fantasma);
+     se **arrastra con el dedo** por el local (o se toca el suelo para llevarlo allí). Junto
+     al mueble flotan tres botones redondos: **girar**, **aspa roja** (el nuevo se descarta;
+     el del local se vende, diciendo cuánto se recupera) y **tic verde** (comprar aquí o
+     dejarlo en su sitio nuevo; apagado si el sitio no vale, con el motivo en rojo). "Dejarlo
+     como estaba" lo devuelve sin cambios. Arrastrar un mueble del local lo coge directamente.
+   - **Construir**: las habitaciones y paredes se dibujan arrastrando (o tocando dos puntos) y
+     quedan como **plano** en verde o rojo con su precio, con el aspa roja y el tic verde al
+     lado; no se construye nada hasta aceptarlo.
+   - **Ampliar el local** (solo si es comprado): hace falta una **licencia de obras** del
+     ayuntamiento. Cada barrio pone sus condiciones (tasa, días de respuesta, probabilidad de
+     aprobarla, cuánto deja crecer y el motivo típico de denegación): universitario 350 €,
+     2 días, casi siempre; acomodado 900 €, 5 días, la mitad de las veces y poco crecimiento
+     (los vecinos alegan); alternativo 450 €, 3 días (edificios protegidos); oficinas 600 €,
+     2 días. La respuesta llega al cerrar el día; si la deniegan hay que esperar 2 días para
+     volver a pedirla. Con la licencia aprobada aparecen **flechas azules** en las paredes del
+     lado abierto y abajo: se **arrastran hacia fuera** y se ve en verde lo que crece, con el
+     precio (terreno al precio por casilla del local + 90 € de obra por casilla). Con el tic
+     verde se hace la obra: el comedor gana columnas y filas, la cocina se alarga, almacén y
+     despacho bajan y todo lo construido se traslada a su sitio. La licencia se gasta, los
+     impuestos (IBI y tasas) suben con la superficie, y la obra se hace con el local vacío.
+     Si algo estorbaría (un mueble o una habitación sobre un puesto nuevo del personal), lo
+     dice para moverlo antes.
+
 #### Personal y roles
 El gestor contrata entre 3 candidatos nuevos cada día y asigna a cada empleado uno de
 estos roles según sus características (velocidad, trato, habilidad): **cocina**, **sala**
@@ -444,9 +472,10 @@ también rellena el tema global al arrancar.
 - **Elegir barrio / local**: tarjetas blancas con ilustración, barras por segmentos
   (locales, afluencia, competencia, ticket medio), chips con los datos del barrio y una
   barra inferior con el presupuesto y el botón amarillo.
-- **Modo Construir y Decorar**: cabecera arriba a la izquierda, hoja blanca abajo con
-  pestañas de icono (Mesas, Decoración, Luces, Cocina, Suelos, Paredes, Ventanas,
-  Cuadros, Habitaciones) y una barra de acciones con iconos (girar, comprar, vender...).
+- **Modo Construir y Decorar**: cabecera arriba a la izquierda, hoja blanca abajo con el
+  selector Decorar / Construir y las pestañas de icono de cada uno, una barra con lo que
+  pasa y, junto al mueble o al plano, botones redondos flotantes (girar, aspa roja, tic
+  verde). Al ampliar, flechas azules redondas en las paredes que se arrastran.
 - **Avisos**: píldoras blancas con una campana amarilla; tocarlas lleva la cámara al sitio.
 - **Cierre del día**: tarjeta blanca con las cifras del día, lo que salió mal y la caja.
 - Gestos: arrastrar para mover la cámara, pellizcar para zoom, tocar para
@@ -567,6 +596,9 @@ Hito 1 en curso:
 - ✅ Modo construcción, paso 1 (apartado 5.3): comprar, colocar, girar, mover y vender
   mesas y decoración, con avisos y sin poder tapar el paso. El ambiente del local sale de
   los muebles. Tráfico más robusto en pasillos estrechos.
+- ✅ Decorar y Construir más dinámicos (apartado 5.3, paso 4): coger y arrastrar muebles con
+  tic verde y aspa roja, planos de habitaciones por aceptar, y ampliar el local comprado
+  con licencia de obras arrastrando sus paredes.
 - Siguiente (por decisión del jugador, antes que la gestión): paso 2 del modo
   construcción, objetos inteligentes y ambiente por mesa y zona.
 

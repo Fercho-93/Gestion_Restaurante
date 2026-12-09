@@ -13,6 +13,11 @@ var _fingers := {}
 var _drawing := false
 var _draw_finger := -1
 var _draw_start := Vector2.ZERO
+## Arrastre de un mueble ("mueble") o de una pared del local ("x" / "y") con un dedo.
+var _grab := ""
+var _grab_finger := -1
+var _grab_start := Vector2.ZERO
+var _grab_moved := false
 
 
 func _ready() -> void:
@@ -30,6 +35,19 @@ func _ready() -> void:
 	hud.computer.build_requested.connect(func(tab: String):
 		_enter_build()
 		hud.build_panel.show_tab(tab))
+	# El mueble levantado no se dibuja en su sitio (lo enseña el fantasma).
+	build.changed.connect(func(): world.hide_furniture(build.lifted_uid()))
+	# Tras ampliar el local se rehace la escena entera y se vuelve a Construir.
+	Game.sim.local_resized.connect(func():
+		Game.resume_build = { "tab": "ampliar", "message": build.message }
+		get_tree().reload_current_scene.call_deferred())
+	if not Game.resume_build.is_empty():
+		var resume: Dictionary = Game.resume_build
+		Game.resume_build = {}
+		_enter_build()
+		hud.build_panel.show_tab(resume["tab"])
+		build.message = resume["message"]
+		build.refresh()
 
 
 ## Luz del día: sol, cielo, cristales y lámparas cambian con la hora.
@@ -60,10 +78,72 @@ func _enter_build() -> void:
 
 # En _input (y no _unhandled_input) para ver también los arrastres que usa la cámara.
 func _input(event: InputEvent) -> void:
+	if _grab_with_finger(event):
+		return
 	var tap = _taps.feed(event, camera.tap_slop())
 	if tap != null:
 		_on_tap(tap)
 	_drag_to_draw(event)
+
+
+## En construcción, un dedo sobre un mueble lo coge y lo lleva (y uno sobre la flecha de
+## una pared la arrastra para ampliar el local), en vez de mover la cámara.
+## Devuelve true si el evento ya se ha usado.
+func _grab_with_finger(event: InputEvent) -> bool:
+	if not build.active:
+		_grab = ""
+		return false
+	if event is InputEventScreenTouch:
+		if event.pressed:
+			if _grab != "":
+				# Un segundo dedo: se suelta y se deja la cámara.
+				_release_grab()
+				return false
+			if hud.blocks_point(event.position) and hud.build_panel.handle_at(event.position) == "":
+				return false
+			var handle: String = hud.build_panel.handle_at(event.position)
+			if handle != "":
+				_grab = handle
+			elif build.carry_hit(event.position):
+				_grab = "mueble"
+			else:
+				return false
+			_grab_finger = event.index
+			_grab_start = event.position
+			_grab_moved = false
+			get_viewport().set_input_as_handled()
+			return true
+		if event.index == _grab_finger and _grab != "":
+			var was_moved := _grab_moved
+			var grabbed := _grab
+			_release_grab()
+			get_viewport().set_input_as_handled()
+			# Un toque sin arrastrar sobre un mueble es un toque normal (cogerlo, cambiar de mueble).
+			if not was_moved and grabbed == "mueble":
+				build.tap(event.position)
+			return true
+	elif event is InputEventScreenDrag and event.index == _grab_finger and _grab != "":
+		if not _grab_moved and event.position.distance_to(_grab_start) < camera.tap_slop():
+			get_viewport().set_input_as_handled()
+			return true
+		if not _grab_moved:
+			_grab_moved = true
+			if _grab == "mueble":
+				build.carry_begin(_grab_start)
+		if _grab == "mueble":
+			build.carry_update(event.position)
+		else:
+			build.drag_wall(_grab, event.position)
+		get_viewport().set_input_as_handled()
+		return true
+	return false
+
+
+func _release_grab() -> void:
+	if _grab == "mueble":
+		build.carry_end()
+	_grab = ""
+	_grab_finger = -1
 
 
 ## Con una herramienta de dibujo (habitaciones, paredes), un dedo que arrastra dibuja un
