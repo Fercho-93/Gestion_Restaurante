@@ -104,6 +104,10 @@ var wc_wait := 0.0
 var coat_state := ""
 var coat_cell := Vector2i(-999, -999)
 var coat_timer := 0.0
+## Lo cómodas que son las sillas de su mesa (0-100): más paciencia sentados.
+var comfort := 50.0
+## Esperan mesa sentados en un banco o sofá de espera.
+var waiting_seated := false
 ## Esperan mesa sentados en la barra: sus taburetes y si ya han pedido algo.
 var at_bar := false
 var bar_cells: Array[Vector2i] = []
@@ -123,7 +127,17 @@ func patience_limit() -> float:
 	if not PATIENCE.has(state):
 		return INF
 	var extra := food_patience_extra if state == State.ESPERANDO_COMIDA else 0.0
-	return (PATIENCE[state] + extra) * patience_factor + patience_bonus
+	return (PATIENCE[state] + extra) * patience_factor * comfort_factor() + patience_bonus
+
+
+## Sentados a gusto se espera mejor: en la mesa, de ×0,9 (sillas incómodas) a ×1,1 (butacas);
+## esperando mesa en un banco o sofá, ×1,5.
+func comfort_factor() -> float:
+	if state == State.EN_COLA:
+		return 1.5 if waiting_seated else 1.0
+	if state == State.ESPERANDO_PEDIR or state == State.ESPERANDO_COMIDA or state == State.ESPERANDO_CUENTA:
+		return 0.9 + clampf(comfort, 0.0, 100.0) / 500.0
+	return 1.0
 
 
 func is_fed_up() -> bool:

@@ -79,7 +79,7 @@
 			"categoria": "cuadros",
 			"precio": 45,
 			"ambiente": 2,
-			"descripcion": "Un paisaje al atardecer."
+			"radio": 3, "coleccion": "", "descripcion": "Un paisaje al atardecer."
 		},
 		{
 			"id": "cuadro_abstracto",
@@ -87,7 +87,7 @@
 			"categoria": "cuadros",
 			"precio": 60,
 			"ambiente": 2,
-			"descripcion": "Colores y formas."
+			"radio": 3, "coleccion": "industrial", "descripcion": "Colores y formas."
 		},
 		{
 			"id": "fotos",
@@ -95,7 +95,7 @@
 			"categoria": "cuadros",
 			"precio": 35,
 			"ambiente": 1,
-			"descripcion": "Tres fotos del barrio."
+			"radio": 2, "coleccion": "taberna", "descripcion": "Tres fotos del barrio."
 		},
 		{
 			"id": "espejo",
@@ -103,7 +103,7 @@
 			"categoria": "cuadros",
 			"precio": 90,
 			"ambiente": 2,
-			"descripcion": "Da amplitud al local."
+			"radio": 3, "coleccion": "clasica", "descripcion": "Da amplitud al local."
 		},
 		{
 			"id": "reloj",
@@ -111,7 +111,7 @@
 			"categoria": "cuadros",
 			"precio": 40,
 			"ambiente": 1,
-			"descripcion": "Para que nadie pierda la hora."
+			"radio": 2, "coleccion": "", "descripcion": "Para que nadie pierda la hora."
 		},
 		{
 			"id": "aplique",
@@ -120,7 +120,7 @@
 			"precio": 65,
 			"ambiente": 2,
 			"luz": true,
-			"descripcion": "Luz cálida sobre la pared."
+			"radio": 2, "coleccion": "clasica", "descripcion": "Luz cálida sobre la pared."
 		},
 		{
 			"id": "neon",
@@ -129,23 +129,23 @@
 			"precio": 110,
 			"ambiente": 3,
 			"luz": true,
-			"descripcion": "Un letrero rosa que anima el local."
+			"radio": 3, "coleccion": "retro", "descripcion": "Un letrero rosa que anima el local."
 		},
 		{
 			"id": "estante_plantas",
 			"nombre": "Estante con plantas",
-			"categoria": "decoracion",
+			"categoria": "plantas",
 			"precio": 55,
 			"ambiente": 2,
-			"descripcion": "Balda de madera con macetas y un tarro."
+			"radio": 2, "coleccion": "nordica", "descripcion": "Balda de madera con macetas y un tarro."
 		},
 		{
 			"id": "planta_colgante",
 			"nombre": "Plantas colgantes",
-			"categoria": "decoracion",
+			"categoria": "plantas",
 			"precio": 45,
 			"ambiente": 2,
-			"descripcion": "Hiedra que cae por la pared."
+			"radio": 2, "coleccion": "", "descripcion": "Hiedra que cae por la pared."
 		}
 	]
 }

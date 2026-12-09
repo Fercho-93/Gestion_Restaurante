@@ -44,7 +44,7 @@ static func build(old: RestaurantLayout, dw: int, dh: int) -> RestaurantLayout:
 	var cw := old.size.x - LocalFactory.BACK_WIDTH
 	var h := old.size.y
 	var op := old.open_plan
-	var finishes := { "suelos": old.floor_catalog, "paredes": old.wall_catalog, "habitaciones": old.room_types }
+	var finishes := { "suelos": old.floor_catalog, "paredes": old.wall_catalog, "habitaciones": old.room_types, "colecciones": old.collections }
 	var fresh := RestaurantLayout.new(LocalFactory.build(cw + dw, h + dh), old.catalog, finishes)
 	fresh.furniture.clear()
 	for f in old.furniture:

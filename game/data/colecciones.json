@@ -1,0 +1,18 @@
+[
+	{ "id": "taberna", "nombre": "Taberna", "idea": "Casa de comidas de toda la vida: madera oscura, ladrillo, barriles.",
+		"colores": ["6e4628", "b5654a", "efe3c8", "2f6b3a"], "gusta": ["jubilado", "familia", "turista"], "disgusta": ["ejecutivo"] },
+	{ "id": "bistro", "nombre": "Bistró", "idea": "Café francés: mesas redondas, rejilla, latón y pizarras.",
+		"colores": ["d8b67a", "2f3236", "f4efe6", "b5443b"], "gusta": ["docente", "joven_trabajador", "turista"], "disgusta": [] },
+	{ "id": "nordica", "nombre": "Nórdica", "idea": "Clara, sencilla y luminosa: madera clara, textiles, plantas.",
+		"colores": ["f1ede4", "e2bc88", "9fb7a6", "3b4a63"], "gusta": ["joven_trabajador", "estudiante", "oficinista"], "disgusta": ["jubilado"] },
+	{ "id": "industrial", "nombre": "Industrial", "idea": "Nave reconvertida: tubo de acero, chapa, bombillas de filamento.",
+		"colores": ["2f3236", "8a5a35", "b5654a", "ffb347"], "gusta": ["artista", "estudiante", "joven_trabajador"], "disgusta": ["jubilado", "sibarita"] },
+	{ "id": "clasica", "nombre": "Clásica", "idea": "Restaurante de mantel: terciopelo, mármol, latón y arañas.",
+		"colores": ["7a2e3a", "c9a15a", "f7f5ef", "1d1d22"], "gusta": ["ejecutivo", "sibarita", "jubilado"], "disgusta": ["estudiante"] },
+	{ "id": "mediterranea", "nombre": "Mediterránea", "idea": "Costa y luz: cal, azul, fibra natural, cerámica y olivos.",
+		"colores": ["ffffff", "2e5e74", "d8b67a", "8a9a6b"], "gusta": ["turista", "familia", "docente"], "disgusta": [] },
+	{ "id": "japonesa", "nombre": "Japonesa", "idea": "Calma y orden: papel, laca, bambú y piedra.",
+		"colores": ["f4efe6", "1d1d22", "b07a4a", "5d7a4f"], "gusta": ["sibarita", "artista", "ejecutivo"], "disgusta": ["familia"] },
+	{ "id": "retro", "nombre": "Retro", "idea": "Cafetería de los 50: cromo, vinilo rojo, neón y gramola.",
+		"colores": ["b5443b", "8fc1b5", "e8e4dc", "ffd166"], "gusta": ["estudiante", "familia", "joven_trabajador"], "disgusta": ["sibarita", "ejecutivo"] }
+]

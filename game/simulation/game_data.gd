@@ -20,6 +20,8 @@ var barrios: Dictionary = {}
 ## Tipos de vecino (estudiante, ejecutivo...) y rasgos de carácter.
 var perfiles: Dictionary = {}
 var rasgos: Dictionary = {}
+## Colecciones (estilos) de muebles: paleta y a qué perfiles gustan.
+var colecciones: Dictionary = {}
 ## Catálogo de muebles y decoración del modo construcción.
 var muebles: Dictionary = {}
 ## Locales que se pueden comprar (id -> datos), del más pequeño al más grande.
@@ -47,6 +49,7 @@ func load_all() -> void:
 	locales = _by_id(_load_json("locales.json"))
 	suelos = _by_id(_load_json("suelos.json"))
 	habitaciones = _by_id(_load_json("habitaciones.json"))
+	colecciones = _by_id(_load_json("colecciones.json"))
 	var walls = _load_json("paredes.json")
 	paredes = { "estilos": _by_id(walls["estilos"]), "aberturas": _by_id(walls["aberturas"]), "adornos": _by_id(walls["adornos"]) }
 	for error in validate():
@@ -59,7 +62,7 @@ func load_all() -> void:
 ## sobra y sin personal (el gestor se encarga de todo hasta que contrate).
 func sim_data(barrio_id: String = "", local_id: String = "") -> Dictionary:
 	var data := { "ingredients": ingredients, "recipes": recipes, "start": start, "demand": demand, "muebles": muebles,
-			"acabados": { "suelos": suelos, "paredes": paredes, "habitaciones": habitaciones } }
+			"acabados": { "suelos": suelos, "paredes": paredes, "habitaciones": habitaciones, "colecciones": colecciones } }
 	if barrios.has(barrio_id):
 		data["barrio"] = barrios[barrio_id]
 		data["perfiles"] = perfiles
@@ -106,6 +109,18 @@ func validate() -> Array[String]:
 	for ingredient_id in start.get("stock_objetivo", {}):
 		if not ingredients.has(ingredient_id):
 			errors.append("Stock objetivo de ingrediente desconocido '%s'" % ingredient_id)
+	for col_id in colecciones:
+		for key in ["gusta", "disgusta"]:
+			for profile_id in colecciones[col_id].get(key, []):
+				if not perfiles.has(profile_id):
+					errors.append("Colección '%s' nombra un perfil desconocido '%s'" % [col_id, profile_id])
+	for mueble_id in muebles:
+		var m: Dictionary = muebles[mueble_id]
+		if m.get("coleccion", "") != "" and not colecciones.has(m["coleccion"]):
+			errors.append("Mueble '%s' es de una colección desconocida '%s'" % [mueble_id, m["coleccion"]])
+		for v in m.get("variantes", []):
+			if not v.has("id") or not v.has("colores"):
+				errors.append("Mueble '%s' tiene una variante sin id o sin colores" % mueble_id)
 	for barrio_id in barrios:
 		for profile_id in barrios[barrio_id]["poblacion"]:
 			if not perfiles.has(profile_id):

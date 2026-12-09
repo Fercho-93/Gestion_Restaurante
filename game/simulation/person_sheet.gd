@@ -124,7 +124,7 @@ static func _hunger_detail(g: CustomerGroup) -> String:
 
 ## Cómo percibe el local (ambiente y limpieza, según lo que le importe a cada uno).
 static func _surroundings(g: CustomerGroup, sim: RestaurantSim) -> float:
-	var ambience := 50.0 + (sim.layout.ambiente - 50.0) * g.factor("valor_ambiente")
+	var ambience := sim.ambience_score(g)
 	var clean := 100.0 - (100.0 - sim.cleanliness()) * g.factor("limpieza")
 	return clampf((ambience + clean) / 200.0, 0.0, 1.0)
 

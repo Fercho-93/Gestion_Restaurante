@@ -44,9 +44,9 @@ Complementa al GDD (§5.3 Distribución y decoración).
 
 ### 1.2 Qué hace cada mueble en la simulación hoy
 
-- `ambiente`: se suma **a todo el local** (`layout.ambiente`, 0-100), sin importar dónde esté
-  el mueble ni cuántos haya del mismo tipo.
-- `comodidad` (solo mesas): **está en los datos pero no se usa**.
+- `ambiente`: se sumaba **a todo el local**, sin importar dónde estuviera el mueble ni cuántos
+  hubiera del mismo tipo. *(Ya resuelto: ver §9.1.)*
+- `comodidad` (solo mesas): estaba en los datos pero no se usaba. *(Ya resuelto: ver §9.1.)*
 - `equipo` (cocina): etiquetas que piden las recetas (`fuego`, `horno`, `plancha`, `nevera`,
   `mesa`).
 - `capacidad`, `rapidez`, `limpieza` (cocina): platos a la vez, % de tiempo ahorrado y limpieza.
@@ -866,6 +866,77 @@ luces, plantas y adornos. Una pieza pertenece a una colección (o a ninguna: neu
 | **7. Personal, terraza y temporada** | Sala de personal, terraza con licencia, decoración de temporada. | todo |
 
 Cada fase se prueba con los tests de la simulación (como hasta ahora) y con capturas.
+
+### 9.1 Implementado (fases 1, 2 y 3)
+
+**Reglas en la simulación** (`restaurant_layout.gd`, `restaurant_sim.gd`, `customer_group.gd`):
+- **Ambiente por mesa**. Cada mesa calcula el suyo:
+  `general + 2 × Σ (ambiente × caída × repetición) + estilo − molestias`, entre 0 y 100.
+  - El *general* es el del local: base, suelos, estilo de pared y ventanas.
+  - Cuentan los muebles con ambiente y los **adornos de pared** (estos ya no suman a todo el local).
+  - El peso de lo cercano es ×2 (`NEAR_WEIGHT`).
+  - El ambiente del local es la **media** del de sus mesas.
+- **Caída por distancia** (en casillas, contando la diagonal): entera hasta 1 casilla (o
+  encima, como las lámparas de techo). Después `1 − 0,5·(d−1)/R` hasta el radio, y nada
+  más allá.
+- **Repetición**: la 1.ª, 2.ª, 3.ª… pieza igual al alcance de una mesa valen 1; 0,6; 0,35;
+  0,2; 0,1.
+- **Estilo**: se cuentan las piezas al alcance de la mesa (con la propia mesa). Si hay 3 o
+  más:
+  - con ≥ 60 % de la misma colección, +8;
+  - con ≥ 40 %, +4 (esa colección pasa a ser el estilo de la mesa);
+  - con 4 colecciones distintas o más, −4.
+- **Molestias**: puerta de los baños a ≤ 2 casillas, −6; pegada al pase de cocina (≤ 1), −3.
+- **Comodidad** (la de la mesa):
+  - La paciencia sentados va de ×0,9 (comodidad 0) a ×1,1 (comodidad 100).
+  - En la satisfacción, el «ambiente» es `0,7·ambiente de la mesa + 0,3·comodidad`. Se
+    multiplica por lo que le importa el ambiente al grupo (`valor_ambiente`) y por la
+    afinidad de estilo.
+- **Afinidad de estilo** (`colecciones.json`): ×1,15 si a ese perfil le gusta la colección
+  de la mesa, ×0,9 si no, en media del grupo.
+- Entre mesas libres del mismo tamaño, el grupo se sienta en la que tiene más ambiente.
+- **Asientos de espera** (banco, sofá, sillón): los primeros grupos de la cola que caben
+  esperan sentados, con la paciencia ×1,5.
+- **Estación de camareros** y aparador: los camareros esperan junto a ella.
+- **Papelera**: +1 de limpieza, pero −3 de ambiente a la mesa de al lado.
+
+**Catálogo** (`muebles.json`, 62 muebles): cada mueble lleva su gama (B/E/P), su colección,
+su radio, su comodidad, sus plazas de espera y sus variantes de color.
+- **Mesas**:
+  - pino (B), industrial (B);
+  - bistró, diner, baja con cojines, roble, redonda (E);
+  - mantel de 2 y de 4, mármol (P);
+  - cada una con su modelo de silla: listones, chapa, rejilla, vinilo, cojín, tapizada,
+    carcasa, terciopelo o concha.
+- **Plantas**: tres cactus, planta, árbol en jardinera, costilla de Adán, bambú, jardinera,
+  olivo, bonsái.
+- **Luces**: farolillo, lámpara de pie, lámpara de arco, colgante de campana, globo opal,
+  mimbre, bombillas de filamento, farol de papel, araña.
+- **Decoración**: barril, máquina de bolas, estantería (ahora abierta, con los libros a la
+  vista), biombo, carrito de postres, acuario, escultura, gramola, chimenea (con fuego y luz)
+  y piano.
+- **Servicio**: papelera, banco de espera, estación de camareros, sofá, aparador, sillón
+  orejero.
+- Los muebles de antes conservan su id. Las mesas con mantel pasan a 620 € y 900 €.
+
+**Interfaz de Decorar** (`build_panel.gd`, `build_mode.gd`):
+- Pestañas Mesas, Plantas, Decoración, Luces y Servicio.
+- Cada tarjeta lleva un chip de gama y otro con la colección en su color. La línea de abajo
+  dice el precio, las plazas y la comodidad de las mesas, o el ambiente y el alcance de lo
+  demás.
+- Las tarjetas van ordenadas de básica a premium y por precio.
+- **Muestras de color** redondas en la barra al colocar o al coger un mueble. Enseñan la
+  parte que cambia entre variantes. El color se guarda con el tic.
+- **Alcance**: al colocar algo que da ambiente, se ilumina en naranja hasta dónde llega y
+  se dice a cuántas mesas llega.
+- **Mapa de ambiente**: en Decorar, cada mesa enseña su ambiente (♥), de rojo a verde.
+- Al coger una mesa, se ve su ambiente, su comodidad y lo que más le suma o le resta.
+
+**Queda para más adelante**:
+- La mesa de 6, el reservado, la mesa infantil y el atril.
+- La alfombra (es una calca: necesita colocación sin casilla).
+- Los adornos de pared nuevos (fotos del barrio, platos, pizarra, extintor).
+- Las fases 4 a 7: cocina por niveles, luz/ruido/temperatura, mantenimiento, terraza.
 
 ---
 

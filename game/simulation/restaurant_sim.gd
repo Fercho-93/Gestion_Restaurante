@@ -723,14 +723,14 @@ func build_problem(tipo: String, cell: Vector2i, rot: int) -> String:
 	return layout.placement_problem(tipo, cell, rot, -1, people_cells())
 
 
-func buy_furniture(tipo: String, cell: Vector2i, rot: int) -> String:
+func buy_furniture(tipo: String, cell: Vector2i, rot: int, variant: String = "") -> String:
 	var problem := build_problem(tipo, cell, rot)
 	if problem != "":
 		return problem
 	var price := 0.0 if free_build else furniture_price(tipo)
 	if price > 0.0:
 		finances.spend("muebles", price)
-	var uid := layout.add_furniture(tipo, cell, rot)
+	var uid := layout.add_furniture(tipo, cell, rot, variant)
 	_bought_this_session[uid] = price
 	_after_layout_change()
 	return ""
@@ -760,10 +760,12 @@ func move_problem(uid: int, cell: Vector2i, rot: int) -> String:
 	return layout.placement_problem(f["tipo"], cell, rot, uid, people_cells())
 
 
-func move_furniture(uid: int, cell: Vector2i, rot: int) -> String:
+func move_furniture(uid: int, cell: Vector2i, rot: int, variant = null) -> String:
 	var problem := move_problem(uid, cell, rot)
 	if problem != "":
 		return problem
+	if variant != null:
+		layout.furniture_by_uid(uid)["variante"] = String(variant)
 	layout.move_furniture(uid, cell, rot)
 	_after_layout_change()
 	return ""
@@ -1919,11 +1921,15 @@ func _bother_neighbors_if_noisy(g: CustomerGroup) -> void:
 ## Los grupos que esperan mesa forman cola en la calle, en orden de llegada.
 func _update_queue_positions() -> void:
 	var index := 0
+	var seated_people := 0
 	for g in groups:
 		if g.state != CustomerGroup.State.LLEGANDO and g.state != CustomerGroup.State.EN_COLA:
 			continue
 		if g.at_bar:
 			continue
+		# Los primeros que caben en los bancos y sofás de espera esperan sentados (más a gusto).
+		seated_people += g.size
+		g.waiting_seated = seated_people <= layout.waiting_seats
 		var target := layout.queue_cells[mini(index, layout.queue_cells.size() - 1)]
 		index += 1
 		if g.queue_cell != target:
@@ -1937,7 +1943,9 @@ func free_table_for(g: CustomerGroup) -> RestaurantLayout.Table:
 	var best: RestaurantLayout.Table = null
 	for table in layout.tables:
 		if table.group == null and not table.dirty and table.capacity() >= g.size:
-			if best == null or table.capacity() < best.capacity():
+			# La del tamaño justo; entre iguales, la que tiene más ambiente.
+			if best == null or table.capacity() < best.capacity() \
+					or (table.capacity() == best.capacity() and table.ambience > best.ambience + 0.5):
 				best = table
 	return best
 
@@ -1977,7 +1985,9 @@ func _seat(g: CustomerGroup) -> void:
 	if g.birthday:
 		announcement.emit("¡Hay un cumpleaños en una mesa!", g.table.cell)
 	g.at_bar = false
+	g.waiting_seated = false
 	g.bar_cells.clear()
+	g.comfort = g.table.comfort
 	for i in g.members.size():
 		g.members[i].go_to(layout, g.table.seats[i])
 	# A veces hace falta ir al baño durante la comida (un miembro del grupo).
@@ -2452,10 +2462,42 @@ func satisfaction_parts(g: CustomerGroup, service: float) -> Dictionary:
 		"comida": food - (g.factor("exigencia") - 1.0) * 30.0,
 		"tiempo": clampf(100.0 - g.wait_penalty * 50.0, 0.0, 100.0),
 		"trato": service,
-		"ambiente": 50.0 + (layout.ambiente - 50.0) * g.factor("valor_ambiente"),
+		"ambiente": ambience_score(g),
 		"limpieza": 100.0 - (100.0 - cleanliness()) * g.factor("limpieza"),
 		"calidad_precio": Satisfaction.value_for_money(g.bill, g.fair_bill, g.factor("sensibilidad_precio")),
 	}
+
+
+## Cómo valora el grupo el sitio donde se ha sentado: el ambiente de su mesa (70 %) y lo
+## cómodas que son las sillas (30 %), más o menos según lo que le importe y si le gusta el
+## estilo que domina alrededor.
+func ambience_score(g: CustomerGroup) -> float:
+	var amb := layout.ambiente
+	var comfort := g.comfort
+	var style := ""
+	if g.table != null:
+		amb = g.table.ambience
+		comfort = g.table.comfort
+		style = g.table.style
+	var place := 0.7 * amb + 0.3 * comfort
+	var weight := g.factor("valor_ambiente") * style_affinity(g, style)
+	return clampf(50.0 + (place - 50.0) * weight, 0.0, 100.0)
+
+
+## ×1,15 si al grupo le gusta la colección, ×0,9 si no (media de sus miembros).
+func style_affinity(g: CustomerGroup, style: String) -> float:
+	var col: Dictionary = layout.collections.get(style, {})
+	if col.is_empty():
+		return 1.0
+	var total := 0.0
+	var count := 0
+	for p in g.people:
+		if p == null:
+			continue
+		var id: String = p.profile.get("id", "")
+		total += 1.15 if col.get("gusta", []).has(id) else (0.9 if col.get("disgusta", []).has(id) else 1.0)
+		count += 1
+	return total / count if count > 0 else 1.0
 
 
 ## Lo que se lleva en la memoria: lo mejor o lo peor de la visita.

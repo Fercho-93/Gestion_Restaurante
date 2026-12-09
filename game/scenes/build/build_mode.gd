@@ -54,6 +54,11 @@ var pending := false
 ## Dónde estaba el mueble levantado (para devolverlo) y si se está llevando con el dedo.
 var origin_cell := Vector2i.ZERO
 var origin_rot := 0
+var origin_variant := ""
+## Variante de color del mueble que se coloca ("" = la primera).
+var variant := ""
+## Color suave de las casillas a las que llega el ambiente del mueble que se coloca.
+const REACH_COLOR := Color(1.0, 0.66, 0.15, 0.38)
 var carrying := false
 var _grab_offset := Vector2i.ZERO
 ## Ampliación del local que se está preparando: columnas y filas de más.
@@ -127,6 +132,8 @@ func exit() -> void:
 func choose(new_tipo: String) -> void:
 	_put_back()
 	var was_lifted := uid != -1
+	if new_tipo != tipo or was_lifted:
+		variant = ""
 	tipo = new_tipo
 	uid = -1
 	if mode != Mode.COLOCANDO or was_lifted:
@@ -474,6 +481,8 @@ func lift(furniture_uid: int) -> bool:
 	rot = f["rot"]
 	origin_cell = cell
 	origin_rot = rot
+	variant = f.get("variante", "")
+	origin_variant = variant
 	message = ""
 	if mode == Mode.COLOCANDO:
 		_refresh()
@@ -484,7 +493,7 @@ func lift(furniture_uid: int) -> bool:
 
 ## ¿Se ha movido o girado el mueble levantado?
 func _moved() -> bool:
-	return uid != -1 and (cell != origin_cell or rot != origin_rot)
+	return uid != -1 and (cell != origin_cell or rot != origin_rot or variant != origin_variant)
 
 
 ## El mueble que está levantado (y no hay que dibujar en su sitio), o -1.
@@ -497,6 +506,7 @@ func _put_back() -> void:
 	if mode == Mode.COLOCANDO and uid != -1:
 		cell = origin_cell
 		rot = origin_rot
+		variant = origin_variant
 
 
 ## ¿Está la casilla en el mueble levantado?
@@ -671,6 +681,31 @@ func _tap_wall(screen_pos: Vector2) -> void:
 	_refresh()
 
 
+## Variantes de color del mueble que se coloca: [{id, nombre, colores}].
+func variants() -> Array:
+	return sim.layout.catalog.get(tipo, {}).get("variantes", [])
+
+
+## Cambia el color del mueble que se coloca (o del levantado: se guarda al darle al tic).
+func set_variant(id: String) -> void:
+	if mode != Mode.COLOCANDO:
+		return
+	variant = id
+	message = ""
+	_refresh()
+
+
+## La variante que se ve ahora (la primera si no se ha elegido ninguna).
+func current_variant() -> String:
+	var list := variants()
+	if list.is_empty():
+		return ""
+	for v in list:
+		if v["id"] == variant:
+			return variant
+	return list[0]["id"]
+
+
 func turn() -> void:
 	if mode == Mode.COLOCANDO:
 		rot = posmod(rot + 1, 4)
@@ -685,7 +720,7 @@ func confirm() -> void:
 	if uid == -1:
 		var price := 0.0 if sim.free_build else sim.furniture_price(tipo)
 		var snap := _checkpoint()
-		var result := sim.buy_furniture(tipo, cell, rot)
+		var result := sim.buy_furniture(tipo, cell, rot, variant)
 		if result == "":
 			_commit(snap)
 			message = "Comprado: %s%s. Toca otro sitio para poner otro igual." % [_name(tipo), "" if price == 0.0 else " (−%d €)" % int(price)]
@@ -698,7 +733,7 @@ func confirm() -> void:
 		_set_mode(Mode.NADA)
 		return
 	var snap2 := _checkpoint()
-	var result2 := sim.move_furniture(uid, cell, rot)
+	var result2 := sim.move_furniture(uid, cell, rot, variant)
 	if result2 == "":
 		_commit(snap2)
 		message = "%s colocado." % _name(tipo)
@@ -847,11 +882,14 @@ func _refresh() -> void:
 	if not active:
 		changed.emit()
 		return
+	if mode != Mode.AMPLIAR and mode != Mode.HABITACION and mode != Mode.TABIQUE:
+		_draw_table_ambience()
 	if mode == Mode.COLOCANDO:
 		problem = sim.build_problem(tipo, cell, rot) if uid == -1 else sim.move_problem(uid, cell, rot)
-		_ghost = FurnitureModels.build(sim.layout.catalog[tipo], rot, true)
+		_ghost = FurnitureModels.build(sim.layout.catalog[tipo], rot, true, variant)
 		_ghost.position = Vector3(cell.x, 0.02, cell.y)
 		add_child(_ghost)
+		_draw_reach()
 		_draw_footprint(OK_COLOR if problem == "" else BAD_COLOR)
 	elif mode == Mode.TABIQUE or mode == Mode.HABITACION:
 		if dragging or pending:
@@ -871,6 +909,66 @@ func _refresh() -> void:
 				if x >= size.x or y >= size.y:
 					_tiles.add_child(_tile(Vector2i(x, y), color, 0.02))
 	changed.emit()
+
+
+## Mapa de ambiente: encima de cada mesa, su ambiente (rojo poco, verde mucho).
+func _draw_table_ambience() -> void:
+	for t in sim.layout.tables:
+		if t.uid == uid:
+			continue
+		var label := Label3D.new()
+		label.text = str(roundi(t.ambience))
+		label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		label.no_depth_test = true
+		label.text = "♥ " + label.text
+		label.font_size = 72
+		label.outline_size = 22
+		label.pixel_size = 0.0055
+		var k := clampf((t.ambience - 35.0) / 50.0, 0.0, 1.0)
+		label.modulate = Color("e5484d").lerp(Color("f2b233"), minf(1.0, k * 2.0)).lerp(Color("2fa84f"), maxf(0.0, k * 2.0 - 1.0))
+		label.outline_modulate = Color.WHITE
+		label.position = Vector3(t.cell.x, 1.05, t.cell.y)
+		_tiles.add_child(label)
+
+
+## Hasta dónde llega el ambiente del mueble: un halo suave en las casillas de su radio.
+func _draw_reach() -> void:
+	var def: Dictionary = sim.layout.catalog.get(tipo, {})
+	if float(def.get("ambiente", 0)) == 0.0 or def.get("tipo", "") == "mesa":
+		return
+	var radius := int(def.get("radio", RestaurantLayout.DEFAULT_RADIUS))
+	var fp := sim.layout.footprint(tipo, cell, rot)
+	var solid: Array = fp["solid"] if not (fp["solid"] as Array).is_empty() else [cell]
+	var seen := {}
+	for c in solid:
+		for dx in range(-radius, radius + 1):
+			for dy in range(-radius, radius + 1):
+				var t: Vector2i = c + Vector2i(dx, dy)
+				if seen.has(t) or solid.has(t) or not sim.layout.region.has_point(t) or t.x < 0:
+					continue
+				seen[t] = true
+				_tiles.add_child(_tile(t, REACH_COLOR, 0.015))
+
+
+## Lo que aporta el mueble que se coloca a cada mesa a su alcance (para el texto de abajo).
+func reach_summary() -> String:
+	var def: Dictionary = sim.layout.catalog.get(tipo, {})
+	var amb := float(def.get("ambiente", 0))
+	if amb == 0.0 or def.get("tipo", "") == "mesa":
+		return ""
+	var radius := int(def.get("radio", RestaurantLayout.DEFAULT_RADIUS))
+	var fp := sim.layout.footprint(tipo, cell, rot)
+	var solid: Array = fp["solid"] if not (fp["solid"] as Array).is_empty() else [cell]
+	var count := 0
+	for t in sim.layout.tables:
+		var d := 999
+		for c in solid:
+			d = mini(d, maxi(absi(t.cell.x - c.x), absi(t.cell.y - c.y)))
+		if d <= radius:
+			count += 1
+	if count == 0:
+		return "no llega a ninguna mesa"
+	return "llega a %d mesa%s" % [count, "" if count == 1 else "s"]
 
 
 func _draw_footprint(color: Color) -> void:

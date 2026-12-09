@@ -295,7 +295,7 @@ static func worst_aspect(g: CustomerGroup, sim: RestaurantSim) -> String:
 		for v in g.service_scores:
 			service += v
 		aspects["trato"] = service / g.service_scores.size()
-	aspects["ambiente"] = sim.layout.ambiente
+	aspects["ambiente"] = sim.ambience_score(g)
 	aspects["limpieza"] = sim.cleanliness()
 	if not g.dishes.is_empty():
 		aspects["precio"] = Satisfaction.value_for_money(g.bill, g.fair_bill)

@@ -8,8 +8,8 @@ extends Control
 
 signal done
 
-const DECOR_TABS := [["mesas", "Mesas", "table"], ["decoracion", "Decoración", "plant"], ["luces", "Luces", "lamp"],
-		["cocina", "Cocina", "chef"], ["equipo", "Equipo", "rooms"], ["suelos", "Suelos", "floor"], ["paredes", "Paredes", "roller"],
+const DECOR_TABS := [["mesas", "Mesas", "table"], ["plantas", "Plantas", "leaf"], ["decoracion", "Decoración", "gem"],
+		["luces", "Luces", "lamp"], ["servicio", "Servicio", "bell"], ["cocina", "Cocina", "chef"], ["equipo", "Equipo", "rooms"], ["suelos", "Suelos", "floor"], ["paredes", "Paredes", "roller"],
 		["ventanas", "Ventanas", "window"], ["cuadros", "Cuadros", "frame"]]
 const BUILD_TABS := [["habitaciones", "Habitaciones", "rooms"], ["tabiques", "Tabiques", "grid"],
 		["ampliar", "Ampliar local", "building"]]
@@ -33,6 +33,8 @@ var _buttons: HBoxContainer
 var _free_toggle: CheckButton
 var _header: PanelContainer
 var _section_buttons := {}
+const GAMAS := { "B": "Básica", "E": "Estándar", "P": "Premium" }
+const GAMA_COLORS := { "B": Color("8e9aab"), "E": Color("2f7fd6"), "P": Color("c9a15a") }
 ## Botones que flotan junto al mueble o al plano, y las flechas para ampliar el local.
 var _float: HBoxContainer
 var _handles := {}
@@ -104,8 +106,8 @@ func _build_ui() -> void:
 		b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		b.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
 		b.add_theme_constant_override("icon_max_width", 34)
-		b.custom_minimum_size = Vector2(122, 92)
-		b.add_theme_font_size_override("font_size", 18)
+		b.custom_minimum_size = Vector2(106, 92)
+		b.add_theme_font_size_override("font_size", 17)
 		UiStyle.style_tab(b, BLUE, Color.WHITE, UiStyle.SOFT, INK)
 		b.pressed.connect(_show_tab.bind(t[0]))
 		header.add_child(b)
@@ -352,15 +354,14 @@ func _show_tab(tab: String) -> void:
 			_add_card("t:quitar", "Tirar pared o puerta", "Recuperas la mitad", Icon.new("pared", "quitar"), build.choose_inner.bind("quitar"))
 		"ampliar":
 			_cards.add_child(_license_card())
-		"cuadros", "luces", "decoracion":
-			for id in layout.catalog:
+		"cuadros", "luces", "decoracion", "plantas", "servicio", "mesas":
+			for id in _sorted_ids(layout, tab):
 				var def: Dictionary = layout.catalog[id]
-				if def.get("categoria", "") == tab:
-					_add_card("m:" + id, def["nombre"], "%d € · %s" % [int(def["precio"]), _benefit(def)], _thumbnail(def), build.choose.bind(id))
+				_add_card("m:" + id, def["nombre"], "%d € · %s" % [int(def["precio"]), _benefit(def)], _catalog_thumb(def, _thumbnail(def)), build.choose.bind(id))
 			for id in layout.wall_catalog.get("adornos", {}):
 				var def: Dictionary = layout.wall_catalog["adornos"][id]
 				if def["categoria"] == tab:
-					_add_card("p:adorno:" + id, def["nombre"], "%d € · amb. +%d" % [int(def["precio"]), int(def["ambiente"])], Icon.new("adorno", id), build.choose_wall.bind("adorno", id))
+					_add_card("p:adorno:" + id, def["nombre"], "%d € · amb +%d (%d)" % [int(def["precio"]), int(def["ambiente"]), int(def.get("radio", 2))], _catalog_thumb(def, Icon.new("adorno", id)), build.choose_wall.bind("adorno", id))
 			if tab == "cuadros":
 				_add_card("p:adorno:", "Quitar adorno", "Descuelga lo de la pared", Icon.new("quitar", ""), build.choose_wall.bind("adorno", ""))
 		"equipo":
@@ -646,11 +647,73 @@ static func _benefit(def: Dictionary) -> String:
 	if def.get("categoria", "") == "cocina":
 		return _kitchen_benefit(def)
 	if def.get("tipo", "") == "mesa":
-		var text := "%d plazas" % int(def["plazas"])
+		var text := "%d pl. · cómoda %d" % [int(def["plazas"]), int(def.get("comodidad", 50))]
 		if float(def.get("ambiente", 0)) > 0.0:
-			text += " · +%d amb." % int(def["ambiente"])
+			text += " · +%d" % int(def["ambiente"])
 		return text
-	return "Ambiente +%d" % int(def.get("ambiente", 0))
+	var parts: PackedStringArray = []
+	if int(def.get("espera", 0)) > 0:
+		parts.append("espera %d" % int(def["espera"]))
+	if def.get("estacion", false):
+		parts.append("camareros")
+	if float(def.get("limpieza", 0.0)) > 0.0:
+		parts.append("limpieza +%d" % int(def["limpieza"]))
+	var amb := int(def.get("ambiente", 0))
+	if amb != 0:
+		parts.append("amb %+d (%d)" % [amb, int(def.get("radio", RestaurantLayout.DEFAULT_RADIUS))])
+	return " · ".join(parts) if not parts.is_empty() else "Ambiente +0"
+
+
+## Muebles de una pestaña: de la gama básica a la premium y, dentro, por precio.
+static func _sorted_ids(layout: RestaurantLayout, tab: String) -> Array:
+	var ids := []
+	for id in layout.catalog:
+		if layout.catalog[id].get("categoria", "") == tab:
+			ids.append(id)
+	var rank := { "B": 0, "E": 1, "P": 2 }
+	ids.sort_custom(func(a, b):
+		var da: Dictionary = layout.catalog[a]
+		var db: Dictionary = layout.catalog[b]
+		var ra: int = rank.get(da.get("gama", "E"), 1)
+		var rb: int = rank.get(db.get("gama", "E"), 1)
+		if ra != rb:
+			return ra < rb
+		return float(da.get("precio", 0)) < float(db.get("precio", 0)))
+	return ids
+
+
+## Miniatura con la gama (B/E/P) en una esquina y el estilo (colección) en la otra.
+func _catalog_thumb(def: Dictionary, thumb: Control) -> Control:
+	var holder := Control.new()
+	holder.custom_minimum_size = thumb.custom_minimum_size
+	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	thumb.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	holder.add_child(thumb)
+	var gama: String = def.get("gama", "")
+	if GAMAS.has(gama):
+		holder.add_child(_chip(GAMAS[gama], GAMA_COLORS[gama], Color.WHITE, true))
+	var col: Dictionary = build.sim.layout.collections.get(def.get("coleccion", ""), {})
+	if not col.is_empty():
+		var main := Color(col["colores"][0])
+		var fg := Color.WHITE if main.get_luminance() < 0.6 else INK
+		holder.add_child(_chip(col["nombre"], main, fg, false))
+	return holder
+
+
+func _chip(text: String, bg: Color, fg: Color, left: bool) -> Control:
+	var chip := PanelContainer.new()
+	var style := UiStyle.box(bg, 12, 0)
+	style.content_margin_left = 8
+	style.content_margin_right = 8
+	style.content_margin_top = 1
+	style.content_margin_bottom = 1
+	chip.add_theme_stylebox_override("panel", style)
+	chip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	chip.add_child(UiStyle.label(text, 14, fg, 800))
+	chip.set_anchors_preset(Control.PRESET_TOP_LEFT if left else Control.PRESET_TOP_RIGHT)
+	if not left:
+		chip.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	return chip
 
 
 ## Miniatura con el mueble en 3D, vista como en el juego.
@@ -715,10 +778,18 @@ func _refresh() -> void:
 					text = "%s · arrastra para moverlo · ✓ dejarlo · ✗ venderlo%s" % [build.display_name(), "" if value <= 0.0 else " (+%d €)" % int(value)]
 				else:
 					text = "%s · %s · arrastra o toca el suelo" % [build.display_name(), "%d €" % int(price) if price > 0.0 else "gratis"]
+				var reach := build.reach_summary()
+				if reach != "":
+					text += " · " + reach
+				if moving:
+					var table := build.sim.layout.table_for(build.uid)
+					if table != null:
+						text = "%s · ambiente %d · cómoda %d%s" % [build.display_name(), roundi(table.ambience), roundi(table.comfort), _notes_text(table)]
 			_round("rotate", Color.WHITE, INK, build.turn)
 			_round("close", RED, Color.WHITE, build.remove)
 			var ok := _round("check", GREEN, Color.WHITE, build.confirm)
 			ok.disabled = build.problem != ""
+			_variant_swatches()
 			if moving:
 				_button("Dejarlo como estaba", Color(0, 0, 0, 0), UiStyle.MUTED, build.cancel, "chevron_left")
 		BuildMode.Mode.PINTANDO:
@@ -786,6 +857,45 @@ func _refresh() -> void:
 	_actions.visible = text != "" or _buttons.get_child_count() > 0
 	# La barra de acciones se recoloca centrada, justo encima del catálogo.
 	_place_actions.call_deferred()
+
+
+## Muestras redondas con los colores del mueble que se coloca (si tiene varios).
+func _variant_swatches() -> void:
+	var list := build.variants()
+	if list.size() < 2:
+		return
+	var current := build.current_variant()
+	# La muestra enseña la parte que más cambia de una variante a otra.
+	var key := ""
+	var most := 0
+	for slot in list[0]["colores"]:
+		var seen := {}
+		for v in list:
+			seen[v["colores"].get(slot, "")] = true
+		if seen.size() > most:
+			most = seen.size()
+			key = slot
+	for v in list:
+		var colors: Dictionary = v["colores"]
+		var main := Color(colors.get(key, colors.values()[0]))
+		var b := Button.new()
+		b.focus_mode = Control.FOCUS_NONE
+		b.custom_minimum_size = Vector2(60, 60)
+		b.tooltip_text = v["nombre"]
+		var chosen: bool = v["id"] == current
+		for state in ["normal", "focus", "hover", "pressed"]:
+			var style := UiStyle.box(main, 30, 0, false, INK if chosen else Color.WHITE, 6 if chosen else 4)
+			b.add_theme_stylebox_override(state, style)
+		b.pressed.connect(build.set_variant.bind(v["id"]))
+		_buttons.add_child(b)
+
+
+## Lo que más suma y resta al ambiente de una mesa, en pocas palabras.
+static func _notes_text(table: RestaurantLayout.Table) -> String:
+	var parts: PackedStringArray = []
+	for n in table.ambience_notes.slice(0, 3):
+		parts.append("%s %+d" % [n[0], roundi(n[1])])
+	return "" if parts.is_empty() else " (" + ", ".join(parts) + ")"
 
 
 ## Aspa roja y tic verde del plano dibujado.

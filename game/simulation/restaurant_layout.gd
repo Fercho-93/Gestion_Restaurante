@@ -27,6 +27,14 @@ class Table:
 	var dirty := false
 	## Quien la está recogiendo ahora mismo (o null).
 	var cleaner = null
+	## Ambiente que se respira sentado aquí (0-100): el del local más lo que hay cerca.
+	var ambience := 50.0
+	## Lo cómodas que son sus sillas (0-100).
+	var comfort := 50.0
+	## Colección (estilo) que domina alrededor, o "" si no hay ninguna clara.
+	var style := ""
+	## Por qué tiene ese ambiente: [texto, puntos] de lo que más suma y lo que resta.
+	var ambience_notes: Array = []
 
 	func capacity() -> int:
 		return seats.size()
@@ -52,8 +60,11 @@ var cook_stations: Array[Vector2i] = []
 var counter_cells: Array[Vector2i] = []
 ## Muebles que no se pueden atravesar (fogones, estanterías, plantas...).
 var obstacles: Array[Vector2i] = []
-## Ambiente del local (0-100): el del local vacío más lo que aporta cada mueble.
+## Ambiente del local (0-100): la media del de sus mesas. Cada mesa tiene el suyo: el del
+## local (suelos, paredes, ventanas) más lo que tiene cerca (ver _compute_table_effects).
 var ambiente: float
+## Ambiente general (sin lo de cerca de cada mesa): local vacío, suelos y paredes.
+var ambiente_general: float
 var ambiente_base: float
 ## Limpieza del local: la base más lo que aportan los suelos.
 var limpieza: float
@@ -77,6 +88,8 @@ var inner_walls := {}
 var door_rows: Array[int] = []
 ## Habitaciones: tipos (de habitaciones.json) y las creadas {id, tipo, rect: Rect2i}.
 var room_types: Dictionary = {}
+## Colecciones (estilos) de colecciones.json: id -> {nombre, gusta, disgusta, ...}
+var collections: Dictionary = {}
 var rooms: Array[Dictionary] = []
 var _next_room_id := 1
 ## Local diáfano: no trae cocina, despensa ni despacho; se construyen como habitaciones.
@@ -94,7 +107,9 @@ var _fixed_kitchen_buildable := {}
 var _fixed_objects := {}
 ## Taburetes colocados.
 var stools: Array[Vector2i] = []
-var _furniture_ambience := 0.0
+## Asientos para esperar mesa (bancos, sofás) y casilla de la estación de camareros.
+var waiting_seats := 0
+var _station := NONE
 var _ref_floor_ambience := 0.0
 var _ref_floor_cleanliness := 0.0
 var _ref_wall_ambience := 0.0
@@ -131,6 +146,7 @@ func _init(d: Dictionary, furniture_catalog: Dictionary = {}, finishes: Dictiona
 	floor_catalog = finishes.get("suelos", {})
 	wall_catalog = finishes.get("paredes", {})
 	room_types = finishes.get("habitaciones", {})
+	collections = finishes.get("colecciones", {})
 	size = v2i(d["tamano"])
 	region = Rect2i(-STREET_WIDTH, 0, size.x + STREET_WIDTH, size.y)
 	open_plan = d.get("diafano", false)
@@ -181,7 +197,8 @@ func _init(d: Dictionary, furniture_catalog: Dictionary = {}, finishes: Dictiona
 	_init_finishes()
 	_init_rooms()
 	for m in d.get("muebles", []):
-		furniture.append({ "uid": _next_uid, "tipo": m["tipo"], "celda": v2i(m["celda"]), "rot": int(m.get("rot", 0)) })
+		furniture.append({ "uid": _next_uid, "tipo": m["tipo"], "celda": v2i(m["celda"]), "rot": int(m.get("rot", 0)),
+				"variante": String(m.get("variante", "")) })
 		_next_uid += 1
 	# Partidas antiguas: mesas sin catálogo de muebles.
 	for t in d.get("mesas", []):
@@ -400,10 +417,10 @@ func accessibility_problem() -> String:
 
 
 ## Añade un mueble sin comprobar nada (para eso está placement_problem). Devuelve su uid.
-func add_furniture(tipo: String, cell: Vector2i, rot: int = 0) -> int:
+func add_furniture(tipo: String, cell: Vector2i, rot: int = 0, variant: String = "") -> int:
 	var uid := _next_uid
 	_next_uid += 1
-	furniture.append({ "uid": uid, "tipo": tipo, "celda": cell, "rot": posmod(rot, 4) })
+	furniture.append({ "uid": uid, "tipo": tipo, "celda": cell, "rot": posmod(rot, 4), "variante": variant })
 	_open_hatch(tipo, cell, rot)
 	_rebuild()
 	return uid
@@ -440,7 +457,8 @@ func _rebuild() -> void:
 		old[t.uid] = t
 	tables.clear()
 	obstacles = _fixed_obstacles.duplicate()
-	_furniture_ambience = 0.0
+	waiting_seats = 0
+	_station = NONE
 	kitchen_tags = _fixed_kitchen_tags()
 	kitchen_capacity = 0
 	kitchen_speed = 0.0
@@ -452,7 +470,9 @@ func _rebuild() -> void:
 	pass_cell = _fixed_pass
 	for f in furniture:
 		var def: Dictionary = catalog.get(f["tipo"], {})
-		_furniture_ambience += float(def.get("ambiente", 0))
+		waiting_seats += int(def.get("espera", 0))
+		if def.get("estacion", false) and _station == NONE:
+			_station = f["celda"] + rotate_cell(v2i(def.get("uso", [0, 1])), f["rot"])
 		for tag in def.get("equipo", []):
 			kitchen_tags[tag] = int(kitchen_tags.get(tag, 0)) + 1
 		kitchen_capacity += int(def.get("capacidad", 0))
@@ -477,15 +497,16 @@ func _rebuild() -> void:
 			table.id = tables.size()
 			table.cell = f["celda"]
 			table.seats.assign(fp["seats"])
+			table.comfort = float(def.get("comodidad", 50))
 			tables.append(table)
 		else:
 			obstacles.append_array(fp["solid"])
 	# Donde se pone el cocinero no se puede poner nada más.
 	for c in cook_stations:
 		kitchen_buildable.erase(c)
-	_recompute_finish_effects()
 	_build_navigation()
 	_find_posts()
+	_recompute_finish_effects()
 	for t in tables:
 		t.service_cell = _service_cell_for(t)
 
@@ -505,11 +526,18 @@ func _update_kitchen_cells() -> void:
 ## En un local diáfano los puestos de la sala (junto al pase, o junto a la entrada si aún no
 ## hay cocina) y el del gestor se buscan entre las casillas libres.
 func _find_posts() -> void:
-	if _fixed_waiter_homes.is_empty():
+	if _station != NONE:
+		# Con estación de camareros, esperan junto a ella.
+		waiter_homes.assign(_free_cells_near(_station, 4, [pass_cell, reception_cell]))
+		if waiter_homes.is_empty():
+			waiter_homes.assign(_fixed_waiter_homes if not _fixed_waiter_homes.is_empty() else [reception_cell])
+	elif _fixed_waiter_homes.is_empty():
 		var anchor := pass_cell if pass_cell != NONE else reception_cell
 		waiter_homes.assign(_free_cells_near(anchor, 4, [pass_cell, reception_cell]))
 		if waiter_homes.is_empty():
 			waiter_homes.append(reception_cell)
+	else:
+		waiter_homes = _fixed_waiter_homes.duplicate()
 	if _fixed_manager_home == NONE:
 		var spots := _free_cells_near(reception_cell + Vector2i(1, -1), 1, [reception_cell, pass_cell] + waiter_homes)
 		manager_home = spots[0] if not spots.is_empty() else reception_cell
@@ -888,7 +916,6 @@ func _wall_ambience() -> float:
 		var seg: Dictionary = walls[key]
 		style_total += float(styles.get(seg["estilo"], {}).get("ambiente", 0))
 		total += float(wall_catalog.get("aberturas", {}).get(seg["abertura"], {}).get("ambiente", 0))
-		total += float(wall_catalog.get("adornos", {}).get(seg["adorno"], {}).get("ambiente", 0))
 	# El estilo cuenta como media de la pared (hasta +3 con todo de lo mejor).
 	return total + (style_total / walls.size() if not walls.is_empty() else 0.0)
 
@@ -899,8 +926,157 @@ func _recompute_finish_effects() -> void:
 	if not floor_catalog.is_empty():
 		extra = (_floor_ambience() - _ref_floor_ambience) + (_wall_ambience() - _ref_wall_ambience)
 		clean = _floor_cleanliness() - _ref_floor_cleanliness
-	ambiente = clampf(ambiente_base + _furniture_ambience + extra, 0.0, 100.0)
+	ambiente_general = clampf(ambiente_base + extra, 0.0, 100.0)
+	_compute_table_effects()
 	limpieza = clampf(limpieza_base + clean + kitchen_cleanliness, 0.0, 100.0)
+
+
+# --- Ambiente de cada mesa --------------------------------------------------------------------
+
+## Cuánto pesa lo que hay cerca de una mesa respecto al número de la ficha del mueble.
+const NEAR_WEIGHT := 2.0
+## Lo que vale la 1.ª, 2.ª, 3.ª... pieza igual cerca de la misma mesa.
+const REPEAT := [1.0, 0.6, 0.35, 0.2, 0.1]
+const DEFAULT_RADIUS := 2
+## Molestias: puerta de los baños cerca (a 2 casillas o menos) y pase de la cocina al lado.
+const NUISANCE_WC := 6.0
+const NUISANCE_PASS := 3.0
+
+
+## Lo que llega de un mueble a `d` casillas con radio `radius`: entero hasta 1 casilla
+## (o encima), y luego va cayendo poco a poco hasta el borde del radio.
+static func falloff(d: int, radius: int) -> float:
+	radius = maxi(1, radius)
+	if d > radius:
+		return 0.0
+	if d <= 1:
+		return 1.0
+	return 1.0 - 0.5 * float(d - 1) / float(radius)
+
+
+## Lo que puede aportar ambiente: muebles (mesas incluidas) y adornos de pared.
+## Cada fuente: {clave, nombre, celdas, ambiente, radio, coleccion}.
+func _ambience_sources() -> Array:
+	var out := []
+	for f in furniture:
+		var def: Dictionary = catalog.get(f["tipo"], {})
+		var amb := float(def.get("ambiente", 0))
+		var col: String = def.get("coleccion", "")
+		if amb == 0.0 and col == "":
+			continue
+		var cells: Array = []
+		for c in def.get("huella", [[0, 0]]):
+			cells.append(f["celda"] + rotate_cell(v2i(c), f["rot"]))
+		out.append({ "clave": f["tipo"], "nombre": def.get("nombre", ""), "celdas": cells, "ambiente": amb,
+				"radio": int(def.get("radio", DEFAULT_RADIUS)), "coleccion": col, "uid": f["uid"] })
+	var adornos: Dictionary = wall_catalog.get("adornos", {})
+	for key in walls:
+		var id: String = walls[key]["adorno"]
+		if id == "" or not adornos.has(id):
+			continue
+		var i := int(key.substr(1))
+		var cell := Vector2i(i, 0) if key.begins_with("N") else Vector2i(0, i)
+		var def: Dictionary = adornos[id]
+		out.append({ "clave": "adorno:" + id, "nombre": def.get("nombre", ""), "celdas": [cell],
+				"ambiente": float(def.get("ambiente", 0)), "radio": int(def.get("radio", DEFAULT_RADIUS)),
+				"coleccion": def.get("coleccion", ""), "uid": -1 })
+	return out
+
+
+## Puertas que dan a los baños.
+func _wc_doors() -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	for room in rooms_of("aseos"):
+		var r: Rect2i = room["rect"].grow(1)
+		for c in inner_walls:
+			if inner_walls[c] == "puerta" and r.has_point(c):
+				out.append(c)
+	return out
+
+
+static func _cheb(a: Vector2i, b: Vector2i) -> int:
+	return maxi(absi(a.x - b.x), absi(a.y - b.y))
+
+
+## Ambiente de cada mesa: el general más lo de cerca (con caída por distancia y menos valor
+## al repetir la misma pieza), más la coherencia de estilo, menos las molestias. El ambiente
+## del local es la media de sus mesas.
+func _compute_table_effects() -> void:
+	var sources := _ambience_sources()
+	var wc_doors := _wc_doors()
+	var total := 0.0
+	for t in tables:
+		var by_key := {}
+		var styles := {}
+		var pieces := 0
+		for s in sources:
+			var d := 999
+			for c in s["celdas"]:
+				d = mini(d, _cheb(t.cell, c))
+			var reach := falloff(d, int(s["radio"]))
+			if s["uid"] == t.uid:
+				reach = 1.0
+			if reach <= 0.0:
+				continue
+			pieces += 1
+			if s["coleccion"] != "":
+				styles[s["coleccion"]] = int(styles.get(s["coleccion"], 0)) + 1
+			if s["ambiente"] != 0.0:
+				if not by_key.has(s["clave"]):
+					by_key[s["clave"]] = []
+				by_key[s["clave"]].append([float(s["ambiente"]) * reach, s["nombre"]])
+		var near := 0.0
+		var notes := []
+		for key in by_key:
+			var list: Array = by_key[key]
+			list.sort_custom(func(a, b): return a[0] > b[0])
+			var sum := 0.0
+			for i in list.size():
+				sum += list[i][0] * (REPEAT[i] if i < REPEAT.size() else 0.0)
+			near += sum
+			notes.append([list[0][1] if list.size() == 1 else "%s ×%d" % [list[0][1], list.size()], sum * NEAR_WEIGHT])
+		# Coherencia: si casi todo lo de alrededor es de la misma colección, se nota.
+		var bonus := 0.0
+		t.style = ""
+		if pieces >= 3 and not styles.is_empty():
+			var best := ""
+			for st in styles:
+				if best == "" or styles[st] > styles[best]:
+					best = st
+			var share := float(styles[best]) / pieces
+			if share >= 0.6:
+				bonus = 8.0
+			elif share >= 0.4:
+				bonus = 4.0
+			if share >= 0.4:
+				t.style = best
+				notes.append(["Estilo %s" % collections.get(best, {}).get("nombre", best).to_lower(), bonus])
+			if styles.size() >= 4:
+				bonus -= 4.0
+				notes.append(["Mezcla de estilos", -4.0])
+		var nuisance := 0.0
+		for door in wc_doors:
+			if _cheb(t.cell, door) <= 2:
+				nuisance = NUISANCE_WC
+				notes.append(["Junto a los baños", -NUISANCE_WC])
+				break
+		if pass_cell != NONE and _cheb(t.cell, pass_cell) <= 1:
+			nuisance += NUISANCE_PASS
+			notes.append(["Pegada al pase de cocina", -NUISANCE_PASS])
+		notes.sort_custom(func(a, b): return absf(a[1]) > absf(b[1]))
+		t.ambience_notes = notes
+		t.ambience = clampf(ambiente_general + near * NEAR_WEIGHT + bonus - nuisance, 0.0, 100.0)
+		total += t.ambience
+	ambiente = total / tables.size() if not tables.is_empty() else ambiente_general
+
+
+## Ambiente que tendría una mesa en `cell` (para enseñarlo al decorar): el de la mesa que haya
+## ahí, o -1.
+func table_ambience_at(cell: Vector2i) -> float:
+	for t in tables:
+		if t.cell == cell:
+			return t.ambience
+	return -1.0
 
 
 # --- Habitaciones --------------------------------------------------------------------------

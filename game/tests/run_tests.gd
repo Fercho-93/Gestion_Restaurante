@@ -55,9 +55,137 @@ func _initialize() -> void:
 	test_room_tools()
 	test_local_expansion()
 	test_open_plan()
+	test_furniture_design()
 	await test_camera_follows_fingers()
 	print("\n%d comprobaciones, %d fallos" % [_checks, _failures])
 	quit(1 if _failures > 0 else 0)
+
+
+## Casilla libre a `d` casillas (en diagonal cuenta igual) de la mesa donde cabe `tipo`, o NONE.
+func spot_near(sim: RestaurantSim, t: RestaurantLayout.Table, d: int, tipo: String = "planta_pequena") -> Vector2i:
+	for dx in range(-d, d + 1):
+		for dy in range(-d, d + 1):
+			var c: Vector2i = t.cell + Vector2i(dx, dy)
+			if maxi(absi(dx), absi(dy)) == d and sim.build_problem(tipo, c, 0) == "":
+				return c
+	return RestaurantLayout.NONE
+
+
+func test_furniture_design() -> void:
+	# Lo que llega de un mueble según la distancia.
+	check(RestaurantLayout.falloff(0, 2) == 1.0 and RestaurantLayout.falloff(1, 2) == 1.0, "encima o al lado llega entero")
+	check(RestaurantLayout.falloff(2, 2) > 0.0 and RestaurantLayout.falloff(2, 2) < 1.0, "en el borde del radio llega menos")
+	check(RestaurantLayout.falloff(3, 2) == 0.0, "fuera del radio no llega")
+	var sim := RestaurantSim.new(load_data(), 9 * 60, 31)
+	sim.free_build = true
+	var layout := sim.layout
+	check(not layout.collections.is_empty(), "hay colecciones")
+	# Una planta junto a una mesa le sube el ambiente a esa mesa, no a la del otro extremo.
+	var t := layout.tables[0]
+	var far: RestaurantLayout.Table = null
+	for other in layout.tables:
+		if far == null or RestaurantLayout._cheb(other.cell, t.cell) > RestaurantLayout._cheb(far.cell, t.cell):
+			far = other
+	var before := t.ambience
+	var far_before := far.ambience
+	var spot := spot_near(sim, t, 1)
+	check(spot != RestaurantLayout.NONE, "hay sitio junto a la mesa")
+	check(sim.buy_furniture("planta_pequena", spot, 0) == "", "planta junto a la mesa")
+	var one := t.ambience - before
+	check(one > 0.0, "la planta sube el ambiente de su mesa")
+	check(is_equal_approx(far.ambience, far_before), "no llega a la mesa lejana")
+	# La segunda planta igual vale menos que la primera.
+	var spot2 := spot_near(sim, t, 1)
+	check(sim.buy_furniture("planta_pequena", spot2, 0) == "", "otra planta igual")
+	var two := t.ambience - before
+	check(two > one and two < 2.0 * one - 0.01, "repetir la misma pieza suma menos (%.1f, %.1f)" % [one, two])
+	# El ambiente del local es la media del de las mesas.
+	var total := 0.0
+	for x in layout.tables:
+		total += x.ambience
+	check(is_equal_approx(layout.ambiente, total / layout.tables.size()), "el ambiente del local es la media")
+	# Estilo: si casi todo lo de alrededor es de la misma colección, la mesa gana ambiente.
+	var t2 := layout.tables[layout.tables.size() - 1]
+	var b2 := t2.ambience
+	var pieces := 0
+	for tipo in ["olivo", "farolillo", "colgante_mimbre"]:
+		var c := spot_near(sim, t2, 1, tipo) if tipo != "colgante_mimbre" else t2.cell
+		if c != RestaurantLayout.NONE and sim.buy_furniture(tipo, c, 0) == "":
+			pieces += 1
+	check(pieces == 3, "tres piezas mediterráneas junto a la mesa")
+	check(t2.style == "mediterranea", "la mesa tiene estilo mediterráneo: '%s'" % t2.style)
+	var near := 0.0
+	for n in t2.ambience_notes:
+		if String(n[0]).begins_with("Estilo"):
+			near = n[1]
+	check(near > 0.0, "la coherencia de estilo suma")
+	check(t2.ambience > b2, "la mesa decorada tiene más ambiente")
+	# A quien le gusta el estilo lo valora más; a quien no, menos.
+	var fans := CustomerGroup.new()
+	var n1 := Neighbor.new()
+	n1.profile = { "id": "turista", "valor_ambiente": 1.0 }
+	fans.people = [n1]
+	var haters := CustomerGroup.new()
+	var n2 := Neighbor.new()
+	n2.profile = { "id": "estudiante", "valor_ambiente": 1.0 }
+	haters.people = [n2]
+	check(sim.style_affinity(fans, "mediterranea") > 1.0, "a los turistas les gusta lo mediterráneo")
+	check(sim.style_affinity(haters, "clasica") < 1.0, "a los estudiantes no les va lo clásico")
+	fans.table = t2
+	haters.table = t2
+	check(sim.ambience_score(fans) > sim.ambience_score(haters) or t2.ambience <= 50.0, "el estilo que gusta puntúa más")
+	# Comodidad: más paciencia sentados en sillas cómodas.
+	var g := CustomerGroup.new()
+	g.state = CustomerGroup.State.ESPERANDO_COMIDA
+	g.comfort = 0.0
+	var hard := g.patience_limit()
+	g.comfort = 100.0
+	check(g.patience_limit() > hard, "en sillas cómodas se aguanta más")
+	g.state = CustomerGroup.State.EN_COLA
+	var standing := g.patience_limit()
+	g.waiting_seated = true
+	check(g.patience_limit() > standing, "esperar sentado da más paciencia")
+	# Un banco de espera da plazas de espera; la estación de camareros fija su puesto.
+	var bench_spot := RestaurantLayout.NONE
+	for c in layout.buildable:
+		if sim.build_problem("banco_espera", c, 0) == "":
+			bench_spot = c
+			break
+	check(sim.buy_furniture("banco_espera", bench_spot, 0) == "" and layout.waiting_seats == 2, "el banco da dos plazas de espera")
+	var station := RestaurantLayout.NONE
+	for c in layout.buildable:
+		if sim.build_problem("estacion_camareros", c, 2) == "":
+			station = c
+			break
+	check(sim.buy_furniture("estacion_camareros", station, 2) == "", "se pone una estación de camareros")
+	var use: Vector2i = station + layout.rotate_cell(Vector2i(0, 1), 2)
+	var close := true
+	for home in layout.waiter_homes:
+		close = close and RestaurantLayout._cheb(home, use) <= 3
+	check(close and not layout.waiter_homes.is_empty(), "los camareros esperan junto a la estación")
+	check(layout.accessibility_problem() == "", "todo sigue accesible")
+	# Colores: se compran con una variante y se pueden cambiar al moverlos.
+	sim = RestaurantSim.new(load_data(), 9 * 60, 31)
+	sim.free_build = true
+	layout = sim.layout
+	sim.sell_furniture(layout.tables[0].uid)
+	var tspot := RestaurantLayout.NONE
+	for c in layout.buildable:
+		if sim.build_problem("mesa_4_roble", c, 0) == "":
+			tspot = c
+			break
+	check(sim.buy_furniture("mesa_4_roble", tspot, 0, "mostaza") == "", "mesa de roble color mostaza en %s" % tspot)
+	var placed := layout.furniture_at(tspot)
+	check(placed.get("variante", "") == "mostaza", "se guarda el color")
+	check(sim.move_furniture(placed["uid"], tspot, 0, "azul") == "" and layout.furniture_by_uid(placed["uid"])["variante"] == "azul", "se cambia el color")
+	check(layout.table_for(placed["uid"]).comfort == 62.0, "la mesa de roble es cómoda (62)")
+	# Todos los muebles del catálogo tienen su modelo (no la caja gris de repuesto).
+	for id in layout.catalog:
+		var def: Dictionary = layout.catalog[id]
+		for v in [""] + def.get("variantes", []).map(func(x): return x["id"]):
+			var model := FurnitureModels.build(def, 0, false, v)
+			check(model.find_children("*", "MeshInstance3D", true, false).size() >= 3, "%s (%s) tiene modelo" % [id, v])
+			model.free()
 
 
 func check(condition: bool, message: String) -> void:

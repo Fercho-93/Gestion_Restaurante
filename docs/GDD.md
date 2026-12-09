@@ -213,9 +213,13 @@ Plan por pasos:
    poner nada encima de alguien o de una mesa ocupada. Construir cuesta dinero, con un
    *modo libre* gratis para probar; lo comprado en la misma reforma se devuelve entero
    al venderlo y lo antiguo a mitad de precio. Al salir, la gente recalcula sus caminos.
-2. **Objetos inteligentes** y ambiente por mesa y zona: cada objeto anuncia lo que aporta
-   (comodidad, ambiente, luz…) y la gente reacciona a lo que tiene cerca; desgaste y
-   averías.
+2. ✅ **Ambiente por mesa, comodidad y estilos** (ver [MOBILIARIO.md §9.1](MOBILIARIO.md)):
+   cada mueble llega hasta su radio y la gente valora lo que tiene cerca de su mesa. Repetir
+   la misma pieza vale cada vez menos, y un rincón coherente de una colección suma más. A
+   cada perfil le gustan unas colecciones y otras no. Las sillas cómodas dan paciencia; los
+   bancos y sofás dejan esperar sentado, y la estación de camareros fija dónde esperan.
+   Hay 62 muebles en gamas básica, estándar y premium, con 8 colecciones y variantes de
+   color. Pendiente: luz, ruido, temperatura, desgaste y averías.
 3. **Paredes, puertas, suelos** y detección de habitaciones (comedor, cocina, aseos,
    almacén, sala de personal).
    - ✅ **Suelos**: 7 materiales con textura propia (vinílico, madera natural, tarima
@@ -632,8 +636,17 @@ Hito 1 en curso:
   paredes con puerta, pero **sin muebles**: el equipo se compra luego en Decorar (pestañas
   Cocina y Equipo). El mostrador de pase puesto contra la pared de la cocina abre en ella una
   ventanilla. En un comedor dibujado también van mesas.
-- Siguiente (por decisión del jugador, antes que la gestión): paso 2 del modo
-  construcción, objetos inteligentes y ambiente por mesa y zona.
+- ✅ Mobiliario a fondo ([MOBILIARIO.md](MOBILIARIO.md)):
+  - el ambiente se calcula para cada mesa, con radio, menos valor al repetir piezas,
+    bonificación de estilo y molestias (baños, pase);
+  - la comodidad de las sillas da paciencia y satisfacción;
+  - 8 colecciones con perfiles a los que gustan y a los que no;
+  - el catálogo pasa a 62 muebles con 30 modelos nuevos, gamas y variantes de color;
+  - pestañas Plantas y Servicio (bancos de espera, estación de camareros, aparador,
+    papelera);
+  - en Decorar: muestras de color, alcance visible y mapa de ambiente por mesa.
+- Siguiente: fases 4-7 del mobiliario (cocina por niveles, luz/ruido/temperatura,
+  mantenimiento, terraza) y la gestión.
 
 ## 11. Pendiente de decidir
 
