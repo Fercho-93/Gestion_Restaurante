@@ -370,30 +370,136 @@ func _build_floor() -> void:
 
 func _build_furniture() -> void:
 	var layout := sim.layout
+	# Barra entre el comedor y la cocina: frente de listones de madera hacia el comedor, encimera
+	# blanca de mármol y una tira de luz cálida abajo.
 	for cell in layout.counter_cells:
 		var p := Vector3(cell.x, 0, cell.y)
-		_box(Vector3(0.98, 0.8, 0.98), p + Vector3(0, 0.4, 0), Color("c7ccd1"))
-		_box(Vector3(1.0, 0.05, 1.0), p + Vector3(0, 0.82, 0), Color("e6e9ec"))
+		_box(Vector3(0.9, 0.82, 0.98), p + Vector3(0, 0.41, 0), Color("b07a4a"))
+		for side in [-1.0, 1.0]:
+			for i in 5:
+				_box(Vector3(0.03, 0.72, 0.06), p + Vector3(side * 0.46, 0.42, -0.4 + i * 0.2), Color("94633a"))
+			_emit(_box(Vector3(0.03, 0.04, 1.0), p + Vector3(side * 0.47, 0.05, 0), Color("ffd59a")), Color("ffc36b"), 1.6)
+		_box(Vector3(1.1, 0.06, 1.0), p + Vector3(0, 0.85, 0), Color("f5f3ee"))
 	for cell in layout.cook_stations:
 		var p := Vector3(cell.x + 1, 0, cell.y)
 		_box(Vector3(0.9, 0.75, 0.9), p + Vector3(0, 0.375, 0), Color("3d4248"))
+		_box(Vector3(0.92, 0.03, 0.92), p + Vector3(0, 0.765, 0), Color("c7ccd1"))
 		for dz in [-0.2, 0.2]:
-			var burner := _box(Vector3(0.24, 0.02, 0.24), p + Vector3(0, 0.76, dz), Color("e2553b"))
-			var mat := burner.material_override as StandardMaterial3D
-			mat.emission_enabled = true
-			mat.emission = Color("e2553b")
+			_emit(_box(Vector3(0.24, 0.02, 0.24), p + Vector3(0, 0.79, dz), Color("e2553b")), Color("e2553b"), 1.0)
+		_cyl(0.12, 0.11, 0.16, p + Vector3(0, 0.88, -0.2), Color("b8bec4"))
+		_cyl(0.13, 0.11, 0.05, p + Vector3(0, 0.82, 0.2), Color("2a2d34"))
+		# Campana de humos encima.
+		_box(Vector3(0.8, 0.16, 0.8), p + Vector3(0.05, 1.55, 0), Color("c7ccd1"))
+		_box(Vector3(0.26, 0.5, 0.26), p + Vector3(0.1, 1.85, 0), Color("aab1b7"))
 	_build_office()
 	_build_coffee_machine()
 	for zone in layout.zones:
 		if not zone["bloqueada"]:
 			continue
-		var rect: Rect2i = zone["rect"]
-		for x in range(rect.position.x, rect.end.x):
-			for y in range(rect.position.y, rect.end.y):
-				if (x + y) % 2 == 0:
-					_box(Vector3(0.7, 0.5, 0.7), Vector3(x, 0.25, y), Color("c49a6c"))
-				else:
-					_box(Vector3(0.45, 0.3, 0.45), Vector3(x, 0.15, y), Color("b5885a"))
+		_build_storage(zone["rect"])
+	_build_surroundings()
+
+
+## Almacén: estanterías metálicas con cajas, sacos y botes.
+func _build_storage(rect: Rect2i) -> void:
+	var colors := [Color("c49a6c"), Color("d8b386"), Color("b5885a"), Color("e8d9c0")]
+	for x in range(rect.position.x, rect.end.x):
+		for y in range(rect.position.y, rect.end.y):
+			var p := Vector3(x, 0, y)
+			if (x - rect.position.x) % 2 == 0:
+				for corner in [Vector3(-0.4, 0, -0.35), Vector3(0.4, 0, -0.35), Vector3(-0.4, 0, 0.35), Vector3(0.4, 0, 0.35)]:
+					_box(Vector3(0.04, 1.4, 0.04), p + corner + Vector3(0, 0.7, 0), Color("9aa2a9"))
+				for level in 3:
+					var ly := 0.12 + level * 0.5
+					_box(Vector3(0.86, 0.03, 0.76), p + Vector3(0, ly, 0), Color("c7ccd1"))
+					var h := hash(Vector3i(x, y, level))
+					for k in 3:
+						var size := 0.18 + float((h >> (k * 3)) % 4) * 0.03
+						var c: Color = colors[(h + k) % colors.size()]
+						if (h + k) % 5 == 0:
+							_cyl(size * 0.4, size * 0.4, size, p + Vector3(-0.27 + k * 0.27, ly + size / 2.0 + 0.015, 0.05), Color("e6e1d5"))
+						else:
+							_box(Vector3(size, size, size), p + Vector3(-0.27 + k * 0.27, ly + size / 2.0 + 0.015, 0.0), c)
+			else:
+				_box(Vector3(0.6, 0.42, 0.5), p + Vector3(0, 0.21, 0), Color("c49a6c"))
+				_box(Vector3(0.62, 0.02, 0.06), p + Vector3(0, 0.3, 0), Color("a37c52"))
+				_box(Vector3(0.44, 0.34, 0.4), p + Vector3(0.04, 0.59, 0), Color("d8b386"))
+				_cyl(0.16, 0.18, 0.34, p + Vector3(-0.25, 0.17, 0.3), Color("efe6cf"))
+
+
+## Fuera del local: suelo, calzada, árboles, farolas, un toldo sobre la puerta y edificios al
+## fondo, para que el restaurante no flote en el vacío.
+func _build_surroundings() -> void:
+	var layout := sim.layout
+	var w := float(layout.size.x)
+	var h := float(layout.size.y)
+	var street_x := float(layout.region.position.x)
+	# Césped grande debajo de todo y la calzada a la izquierda.
+	var lawn := _box(Vector3(120, 0.1, 120), Vector3(w / 2.0, -0.2, h / 2.0), Color("93c47d"))
+	lawn.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_box(Vector3(4.0, 0.1, 120), Vector3(street_x - 2.5, -0.17, h / 2.0), Color("8d959b"))
+	_box(Vector3(0.25, 0.14, 120), Vector3(street_x - 0.62, -0.12, h / 2.0), Color("d9dcdc"))
+	for z in range(-30, 40, 3):
+		_box(Vector3(0.12, 0.02, 1.4), Vector3(street_x - 2.5, -0.115, z), Color("f3f3ee"))
+	# Acera detrás y a los lados abiertos (con sitio para ampliar).
+	_box(Vector3(w + 12.0, 0.1, 1.6), Vector3(w / 2.0 - 1.0, -0.16, -1.6), Color("d5d8d6"))
+	# Árboles a lo largo de la calle y en el césped, lejos de donde el local puede crecer.
+	for z in range(-1, int(h) + 4, 4):
+		_tree(Vector3(street_x - 4.8, 0, z + 1.0), 1.0 + 0.15 * (z % 3))
+		_street_lamp(Vector3(street_x - 0.45, 0, z + 3.0))
+	for i in 6:
+		_tree(Vector3(w + 6.0 + (i % 2) * 2.0, 0, -1.0 + i * 3.2), 0.9 + 0.1 * (i % 3))
+		_tree(Vector3(-1.0 + i * 3.4, 0, h + 6.0 + (i % 2) * 1.6), 0.9 + 0.1 * ((i + 1) % 3))
+	# Edificios del barrio al fondo, con ventanas.
+	var palette := [Color("f1d9c4"), Color("dfe7ef"), Color("f4e8c8"), Color("e8d0d6"), Color("d7e4d4")]
+	var x := street_x - 6.0
+	var i2 := 0
+	while x < w + 12.0:
+		var bw := 3.0 + float(i2 % 3)
+		var bh := 3.0 + float((i2 * 7) % 4) * 0.8
+		var color: Color = palette[i2 % palette.size()]
+		_box(Vector3(bw - 0.2, bh, 3.0), Vector3(x + bw / 2.0, bh / 2.0 - 0.15, -5.0), color)
+		_box(Vector3(bw, 0.14, 3.2), Vector3(x + bw / 2.0, bh - 0.08, -5.0), color.darkened(0.15))
+		for row in range(1, int(bh / 1.0)):
+			for col in int(bw / 1.0):
+				_box(Vector3(0.42, 0.5, 0.04), Vector3(x + 0.6 + col * 0.95, row * 1.0 - 0.1, -3.48), Color("9fc3e0"))
+		x += bw
+		i2 += 1
+	# Toldo a rayas sobre la puerta de la fachada.
+	var rows := layout.door_rows
+	if not rows.is_empty():
+		var first: int = rows.min()
+		var span := float(int(rows.max()) - first + 2)
+		var center: float = first + (int(rows.max()) - first) / 2.0
+		for k in 6:
+			var stripe := _box(Vector3(0.9, 0.04, span / 6.0), Vector3(-1.1, 1.55, center - span / 2.0 + span / 12.0 + k * span / 6.0),
+					Color("e5675f") if k % 2 == 0 else Color("fbf6ee"))
+			stripe.rotation.z = 0.35
+		_box(Vector3(0.06, 0.16, span), Vector3(-1.52, 1.34, center), Color("e5675f"))
+
+
+func _tree(at: Vector3, size: float) -> void:
+	_cyl(0.08 * size, 0.11 * size, 1.0 * size, at + Vector3(0, 0.5 * size, 0), Color("7a5232"))
+	var greens := [Color("6aa84f"), Color("4f8f3f"), Color("8cc063")]
+	var spots := [Vector3(0, 1.3, 0), Vector3(0.35, 1.15, 0.15), Vector3(-0.3, 1.2, 0.2), Vector3(0.05, 1.6, -0.1), Vector3(-0.15, 1.1, -0.35)]
+	for i in spots.size():
+		var leaf := MeshInstance3D.new()
+		var mesh := SphereMesh.new()
+		mesh.radius = 0.5 * size * (0.9 - 0.08 * (i % 3))
+		mesh.height = mesh.radius * 2.0
+		mesh.radial_segments = 12
+		mesh.rings = 6
+		leaf.mesh = mesh
+		leaf.material_override = _mat(greens[i % 3])
+		leaf.position = at + spots[i] * size
+		add_child(leaf)
+
+
+func _street_lamp(at: Vector3) -> void:
+	_cyl(0.03, 0.04, 1.9, at + Vector3(0, 0.95, 0), Color("2f3236"))
+	_cyl(0.08, 0.1, 0.06, at + Vector3(0, 0.03, 0), Color("2f3236"))
+	_emit(_cyl(0.08, 0.06, 0.18, at + Vector3(0, 1.98, 0), Color("fff1cf")), Color("ffd59a"), 0.8)
+	_cyl(0.0, 0.12, 0.08, at + Vector3(0, 2.11, 0), Color("2f3236"))
 
 
 ## Cafetera sobre la barra, con su lucecita y una taza.
@@ -404,10 +510,7 @@ func _build_coffee_machine() -> void:
 	var base := Vector3(c.x, 0.85, c.y)
 	_box(Vector3(0.4, 0.42, 0.34), base + Vector3(0.05, 0.21, 0), Color("37474f"))
 	_box(Vector3(0.42, 0.06, 0.36), base + Vector3(0.05, 0.45, 0), Color("263238"))
-	var light := _box(Vector3(0.04, 0.04, 0.04), base + Vector3(-0.16, 0.34, 0.1), Color("ef5350"))
-	var mat := light.material_override as StandardMaterial3D
-	mat.emission_enabled = true
-	mat.emission = Color("ef5350")
+	_emit(_box(Vector3(0.04, 0.04, 0.04), base + Vector3(-0.16, 0.34, 0.1), Color("ef5350")), Color("ef5350"), 1.0)
 	_box(Vector3(0.1, 0.1, 0.1), base + Vector3(-0.2, 0.05, -0.05), Color("fafafa"))
 
 
@@ -431,10 +534,44 @@ func _box(size: Vector3, pos: Vector3, color: Color) -> MeshInstance3D:
 	var mesh := BoxMesh.new()
 	mesh.size = size
 	m.mesh = mesh
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = color
-	mat.roughness = 0.7
-	m.material_override = mat
+	m.material_override = _mat(color)
 	m.position = pos
 	add_child(m)
+	return m
+
+
+func _cyl(top: float, bottom: float, height: float, pos: Vector3, color: Color) -> MeshInstance3D:
+	var m := MeshInstance3D.new()
+	var mesh := CylinderMesh.new()
+	mesh.top_radius = top
+	mesh.bottom_radius = bottom
+	mesh.height = height
+	mesh.radial_segments = 14
+	m.mesh = mesh
+	m.material_override = _mat(color)
+	m.position = pos
+	add_child(m)
+	return m
+
+
+## Un material por color (se comparten: hay muchas piezas iguales).
+var _mats := {}
+
+
+func _mat(color: Color) -> StandardMaterial3D:
+	if not _mats.has(color):
+		var mat := StandardMaterial3D.new()
+		mat.albedo_color = color
+		mat.roughness = 0.7
+		_mats[color] = mat
+	return _mats[color]
+
+
+## Hace que una pieza brille (con su propio material).
+func _emit(m: MeshInstance3D, color: Color, energy: float) -> MeshInstance3D:
+	var mat := (m.material_override as StandardMaterial3D).duplicate() as StandardMaterial3D
+	mat.emission_enabled = true
+	mat.emission = color
+	mat.emission_energy_multiplier = energy
+	m.material_override = mat
 	return m

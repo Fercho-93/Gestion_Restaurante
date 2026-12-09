@@ -176,9 +176,33 @@ func _segment(side: String, index: int, seg: Dictionary, key: String) -> void:
 			_window(side, index, mat, 0.9, 0.1, 1.45)
 		_:
 			_wbox(side, index, 0.0, H / 2.0, 0.0, 1.0, H, THICKNESS, mat)
+	_trim(side, index, seg["estilo"], opening)
 	var decor: String = seg["adorno"]
 	if decor != "":
 		_decor(side, index, decor)
+
+
+## Molduras por dentro: rodapié de madera, remate arriba y, en las paredes pintadas, un
+## zócalo de color con su moldura (donde no lo tapa un ventanal).
+func _trim(side: String, index: int, style: String, opening: String) -> void:
+	var face := THICKNESS / 2.0
+	_wbox(side, index, 0.0, 0.06, face + 0.015, 1.0, 0.12, 0.03, _trim_mat("rodapie", Color("8a5a35")))
+	_wbox(side, index, 0.0, H + 0.03, 0.0, 1.0, 0.06, THICKNESS + 0.08, _trim_mat("remate", Color("fbf8f2")))
+	if style in ["crema", "azul", "salvia"] and opening != "ventanal":
+		var color := Color("7f9f83") if style != "salvia" else Color("6f8a6c")
+		if style == "azul":
+			color = Color("5f7fa6")
+		_wbox(side, index, 0.0, 0.36, face + 0.01, 1.0, 0.6, 0.02, _trim_mat("zocalo_" + style, color))
+		_wbox(side, index, 0.0, 0.67, face + 0.02, 1.0, 0.04, 0.04, _trim_mat("moldura", Color("fbf8f2")))
+
+
+func _trim_mat(key: String, color: Color) -> StandardMaterial3D:
+	if not _wall_mats.has("trim_" + key):
+		var mat := StandardMaterial3D.new()
+		mat.albedo_color = color
+		mat.roughness = 0.75
+		_wall_mats["trim_" + key] = mat
+	return _wall_mats["trim_" + key]
 
 
 ## Pared con un hueco de `width` entre las alturas `bottom` y `top`, con cristal y marco.

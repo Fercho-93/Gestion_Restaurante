@@ -599,6 +599,11 @@ Hito 1 en curso:
 - ✅ Decorar y Construir más dinámicos (apartado 5.3, paso 4): coger y arrastrar muebles con
   tic verde y aspa roja, planos de habitaciones por aceptar, y ampliar el local comprado
   con licencia de obras arrastrando sus paredes.
+- ✅ Gráficos de las salas, primera mejora: sillas tapizadas con patas y respaldo, mesas de
+  pie central con florero, plantas y árboles con flores, lámparas de latón, banco corrido,
+  paredes con rodapié, zócalo y moldura, barra de madera con encimera de mármol y luz
+  cálida, fogones con ollas y campana, almacén con estanterías, y fuera césped, calzada,
+  árboles, farolas, toldo a rayas y edificios del barrio al fondo.
 - Siguiente (por decisión del jugador, antes que la gestión): paso 2 del modo
   construcción, objetos inteligentes y ambiente por mesa y zona.
 
