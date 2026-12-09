@@ -9,7 +9,7 @@ extends Control
 signal done
 
 const DECOR_TABS := [["mesas", "Mesas", "table"], ["decoracion", "Decoración", "plant"], ["luces", "Luces", "lamp"],
-		["cocina", "Cocina", "chef"], ["suelos", "Suelos", "floor"], ["paredes", "Paredes", "roller"],
+		["cocina", "Cocina", "chef"], ["equipo", "Equipo", "rooms"], ["suelos", "Suelos", "floor"], ["paredes", "Paredes", "roller"],
 		["ventanas", "Ventanas", "window"], ["cuadros", "Cuadros", "frame"]]
 const BUILD_TABS := [["habitaciones", "Habitaciones", "rooms"], ["tabiques", "Tabiques", "grid"],
 		["ampliar", "Ampliar local", "building"]]
@@ -344,13 +344,7 @@ func _show_tab(tab: String) -> void:
 			for id in layout.room_types:
 				var def: Dictionary = layout.room_types[id]
 				_add_card("h:" + id, def["nombre"], "%d € por casilla" % int(def["precio_casilla"]), Icon.new("habitacion", id, Color(def["color"])), build.choose_room.bind(id))
-			_add_card("h:", "Derribar", "Si está sin equipo", Icon.new("quitar", ""), build.choose_room.bind(""))
-			_add_card("h:__equipar", "Equipar habitación", "Pone lo básico que falte", Icon.new("pared", "equipar"), build.choose_room.bind("__equipar"))
-			for id in layout.catalog:
-				var def: Dictionary = layout.catalog[id]
-				if def.get("categoria", "") == "equipo":
-					var where: String = layout.room_types.get(def["solo_en"], {}).get("nombre", "")
-					_add_card("m:" + id, def["nombre"], "%d € · en %s" % [int(def["precio"]), where.to_lower()], _thumbnail(def), build.choose.bind(id))
+			_add_card("h:", "Derribar", "Si está vacía", Icon.new("quitar", ""), build.choose_room.bind(""))
 		"tabiques":
 			_add_card("t:rodear", "Rodear con paredes", "%d €/casilla + puerta" % int(RestaurantSim.WALL_PRICE), Icon.new("pared", "rodear"), build.choose_inner.bind("rodear"))
 			_add_card("t:pared", "Pared interior", "%d € por casilla" % int(RestaurantSim.WALL_PRICE), Icon.new("pared", "pared"), build.choose_inner.bind("pared"))
@@ -369,6 +363,13 @@ func _show_tab(tab: String) -> void:
 					_add_card("p:adorno:" + id, def["nombre"], "%d € · amb. +%d" % [int(def["precio"]), int(def["ambiente"])], Icon.new("adorno", id), build.choose_wall.bind("adorno", id))
 			if tab == "cuadros":
 				_add_card("p:adorno:", "Quitar adorno", "Descuelga lo de la pared", Icon.new("quitar", ""), build.choose_wall.bind("adorno", ""))
+		"equipo":
+			# Lo que necesita cada habitación (se pone dentro de ella).
+			for id in layout.catalog:
+				var def: Dictionary = layout.catalog[id]
+				if def.get("categoria", "") == "equipo":
+					var where: String = layout.room_types.get(def["solo_en"], {}).get("nombre", "")
+					_add_card("m:" + id, def["nombre"], "%d € · en %s" % [int(def["precio"]), where.to_lower()], _thumbnail(def), build.choose.bind(id))
 		_:
 			for id in layout.catalog:
 				var def: Dictionary = layout.catalog[id]
@@ -748,10 +749,6 @@ func _refresh() -> void:
 					text = "Arrastra para dibujar la habitación (o toca dos esquinas)."
 				else:
 					text = "Toca la habitación que quieras derribar."
-			if build.room_type != "" and build.room_type != "__equipar":
-				_toggle("Paredes", build.room_walls, func(on: bool): build.set_room_option("paredes", on))
-				_toggle("Equipo", build.room_equip, func(on: bool): build.set_room_option("equipo", on))
-				_toggle("Suelo", build.room_floor, func(on: bool): build.set_room_option("suelo", on))
 			if build.pending:
 				_plan_buttons()
 				color = INK if build.plan_ok() else UiStyle.RED

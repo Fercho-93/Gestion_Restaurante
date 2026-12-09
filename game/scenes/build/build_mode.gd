@@ -37,9 +37,10 @@ var wall_scope := "tramo"
 ## Paredes interiores: herramienta ("pared", "puerta", "quitar" o "rodear") y primer extremo.
 var inner_tool := ""
 var inner_corner := Vector2i(-999, -999)
-## Al crear una habitación: con paredes y puerta, con el equipo básico y con suelo a juego.
+## Al crear una habitación se pone su suelo y se levantan sus paredes con una puerta, sin
+## muebles: el equipo se compra luego en Decorar.
 var room_walls := true
-var room_equip := true
+var room_equip := false
 var room_floor := true
 ## Dibujo arrastrando (como en los Sims): de dónde a dónde, y qué se ve mientras tanto.
 var drag_from := Vector2i(-999, -999)
@@ -168,10 +169,7 @@ func choose_room(tipo: String) -> void:
 		message = "Toca una habitación para equiparla con lo básico que le falte."
 	elif tipo != "":
 		var def: Dictionary = sim.layout.room_types[tipo]
-		var needs: Array[String] = []
-		for n in def["necesita"]:
-			needs.append(String(sim.layout.catalog.get(n, {}).get("nombre", n)).to_lower())
-		message = "%s: toca dos esquinas opuestas. Necesita: %s." % [def["nombre"], ", ".join(needs)]
+		message = "%s: arrastra por el suelo para dibujarla. Salen el suelo y las paredes con su puerta." % def["nombre"]
 	_set_mode(Mode.HABITACION)
 
 
@@ -384,16 +382,14 @@ func _make_room(a: Vector2i, b: Vector2i) -> void:
 	if result == "":
 		_commit(snap)
 		var def: Dictionary = sim.layout.room_types[room_type]
-		var parts: Array[String] = []
-		if room_equip:
-			parts.append("con su equipo")
-		if room_walls and not sim.last_room_note.contains("sin paredes"):
-			parts.append("con paredes y puerta")
-		message = "%s %s%s%s." % [def["nombre"], def.get("creada", "creada"), "" if parts.is_empty() else " (" + ", ".join(parts) + ")", "" if sim.free_build else " · −%d €" % int(plan["total"])]
+		message = "%s %s%s." % [def["nombre"], def.get("creada", "creada"), "" if sim.free_build else " · −%d €" % int(plan["total"])]
 		if sim.last_room_note != "":
 			message += " Ojo: " + sim.last_room_note + "."
-		elif not room_equip:
-			message += " Ahora pon su equipo."
+		var needs: Array[String] = []
+		for n in def["necesita"]:
+			needs.append(String(sim.layout.catalog.get(n, {}).get("nombre", n)).to_lower())
+		if not needs.is_empty():
+			message += " Sus muebles están en Decorar: %s." % ", ".join(needs)
 	else:
 		message = result
 	room_corner = Vector2i(-999, -999)

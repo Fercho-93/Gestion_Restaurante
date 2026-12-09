@@ -1,5 +1,17 @@
 [
 	{
+		"id": "comedor",
+		"nombre": "Comedor",
+		"color": "e9c79a",
+		"precio_casilla": 5,
+		"minimo": 6,
+		"necesita": [],
+		"dentro_de": "el comedor",
+		"descripcion": "Donde comen los clientes. Las mesas también se pueden poner en el espacio libre.",
+		"suelo": "tarima",
+		"creada": "creado"
+	},
+	{
 		"id": "cocina",
 		"nombre": "Cocina",
 		"color": "9fd3dc",

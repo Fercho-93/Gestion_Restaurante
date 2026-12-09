@@ -624,6 +624,11 @@ Hito 1 en curso:
   construyen como habitaciones donde quiera el jugador. La cocina funciona con fogones (un
   cocinero por fogón) y un mostrador de pase en su borde; la cafetera es un mueble de cocina.
   El botón Oficina, sin despacho, lleva a construirlo.
+- ✅ Al comprar el local se entra directamente en Construir. Cada habitación (comedor, cocina,
+  despensa, baños, ropero, barra, despacho) se dibuja arrastrando y sale con su suelo y sus
+  paredes con puerta, pero **sin muebles**: el equipo se compra luego en Decorar (pestañas
+  Cocina y Equipo). El mostrador de pase puesto contra la pared de la cocina abre en ella una
+  ventanilla. En un comedor dibujado también van mesas.
 - Siguiente (por decisión del jugador, antes que la gestión): paso 2 del modo
   construcción, objetos inteligentes y ambiente por mesa y zona.
 

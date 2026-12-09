@@ -34,6 +34,9 @@ func choose_barrio(barrio_id: String) -> void:
 func start(barrio_id: String, local_id: String = "") -> void:
 	clock = SimClock.new(1, 11, 30)
 	_sim = RestaurantSim.new(GameData.sim_data(barrio_id, local_id), clock.total_minutes)
+	if _sim.layout.open_plan and _sim.layout.rooms.is_empty():
+		# Local recién comprado y diáfano: se empieza en Construir, dibujando las habitaciones.
+		resume_build = { "tab": "habitaciones", "message": "Tu local está vacío. Elige una habitación y arrástrala por el suelo: salen el suelo y las paredes. Los muebles, luego en Decorar." }
 	if _sim.staff.is_empty():
 		# Sin personal, el gestor empieza encargándose de todo (puede dejarlo cuando quiera).
 		_sim.set_manager_covering("todo")

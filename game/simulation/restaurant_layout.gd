@@ -296,7 +296,7 @@ func placement_problem(tipo: String, cell: Vector2i, rot: int, ignore_uid: int =
 				return "Esto va dentro de %s" % room_types.get(def["solo_en"], {}).get("dentro_de", "una habitación")
 	elif def.get("tipo", "") == "mesa":
 		for c in fp["solid"] + fp["seats"]:
-			if not room_at(c).is_empty():
+			if not room_at(c).is_empty() and room_at(c)["tipo"] != "comedor":
 				return "Las mesas van en el comedor, no en una habitación"
 	for c in fp["solid"] + fp["seats"]:
 		if inner_walls.has(c):
@@ -321,6 +321,8 @@ func placement_problem(tipo: String, cell: Vector2i, rot: int, ignore_uid: int =
 ## Prueba de verdad que con el mueble en su sitio todo el local sigue siendo accesible.
 func _with_access_check(tipo: String, cell: Vector2i, rot: int, ignore_uid: int) -> String:
 	var saved := furniture.duplicate(true)
+	var saved_walls := inner_walls.duplicate()
+	_open_hatch(tipo, cell, rot)
 	var moving := furniture_by_uid(ignore_uid)
 	if not moving.is_empty():
 		moving["celda"] = cell
@@ -330,8 +332,18 @@ func _with_access_check(tipo: String, cell: Vector2i, rot: int, ignore_uid: int)
 	_rebuild()
 	var problem := accessibility_problem()
 	furniture.assign(saved)
+	inner_walls = saved_walls
 	_rebuild()
 	return problem
+
+
+## El pase contra una pared abre en ella una ventanilla: por ahí recogen los platos.
+func _open_hatch(tipo: String, cell: Vector2i, rot: int) -> void:
+	var def: Dictionary = catalog.get(tipo, {})
+	if def.get("pase", false):
+		var front := cell + rotate_cell(v2i(def["uso"]), rot)
+		if inner_walls.get(front, "") == "pared":
+			inner_walls.erase(front)
 
 
 ## Comprueba los muebles colocados tal y como están (al ampliar el local, por ejemplo):
@@ -392,6 +404,7 @@ func add_furniture(tipo: String, cell: Vector2i, rot: int = 0) -> int:
 	var uid := _next_uid
 	_next_uid += 1
 	furniture.append({ "uid": uid, "tipo": tipo, "celda": cell, "rot": posmod(rot, 4) })
+	_open_hatch(tipo, cell, rot)
 	_rebuild()
 	return uid
 
@@ -402,6 +415,7 @@ func move_furniture(uid: int, cell: Vector2i, rot: int) -> void:
 		return
 	f["celda"] = cell
 	f["rot"] = posmod(rot, 4)
+	_open_hatch(f["tipo"], cell, rot)
 	_rebuild()
 
 
@@ -522,7 +536,7 @@ func _free_cells_near(anchor: Vector2i, count: int, skip: Array) -> Array[Vector
 				var c := anchor + Vector2i(dx, dy)
 				if c.x < 0 or c.y < 0 or c.x >= size.x or c.y >= size.y or skip.has(c) or avoid.has(c):
 					continue
-				if not can_stand(c) or kitchen_buildable.has(c) or not room_at(c).is_empty():
+				if not can_stand(c) or kitchen_buildable.has(c) or room_at(c).get("tipo", "comedor") != "comedor":
 					continue
 				ring.append(c)
 		ring.sort_custom(func(a: Vector2i, b: Vector2i): return Vector2(a - anchor).length() < Vector2(b - anchor).length())
@@ -963,7 +977,7 @@ func room_problem(tipo: String, rect: Rect2i) -> String:
 		if r["rect"].intersects(rect):
 			return "Se solapa con otra habitación"
 	for t in tables:
-		if rect.has_point(t.cell) or t.seats.any(func(c: Vector2i): return rect.has_point(c)):
+		if tipo != "comedor" and (rect.has_point(t.cell) or t.seats.any(func(c: Vector2i): return rect.has_point(c))):
 			return "Hay mesas dentro: muévelas antes"
 	if tipo == "cocina":
 		for f in furniture:

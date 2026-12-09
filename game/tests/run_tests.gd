@@ -2068,6 +2068,27 @@ func test_open_plan() -> void:
 	check(sim.sell_problem(pase["uid"]) != "", "con clientes dentro no se desmonta la cocina")
 	sim.groups.clear()
 	check(sim.sell_furniture(pase["uid"]) == "" and not sim.is_open_for_new_customers(), "sin pase se vuelve a cerrar")
+	# Como en Construir: cada habitación sale con su suelo y sus paredes, sin muebles.
+	var data2 = load("res://simulation/game_data.gd").new()
+	data2.load_all()
+	var b := RestaurantSim.new(data2.sim_data("universitario", "amplio"), 13 * 60, 3)
+	data2.free()
+	var bw := b.layout.size.x
+	var walls_floor := { "paredes": true, "suelo": true }
+	check(b.create_room("cocina", Vector2i(bw - 3, 0), Vector2i(bw - 1, 3), walls_floor) == "", "se dibuja la cocina")
+	check(b.layout.furniture.is_empty(), "sin ningún mueble")
+	check(b.layout.floors[Vector2i(bw - 2, 1)] == "cocina", "con su suelo")
+	check(b.layout.inner_walls.get(Vector2i(bw - 4, 1), "") == "pared" and b.layout.inner_walls.values().has("puerta"), "y sus paredes con puerta")
+	b.free_build = true
+	check(b.buy_furniture("fogon", Vector2i(bw - 1, 0), 0) == "", "el fogón se pone luego")
+	var hatch := Vector2i(bw - 4, 2)
+	var wall_was: String = b.layout.inner_walls.get(hatch, "")
+	check(b.buy_furniture("pase", Vector2i(bw - 3, 2), 1) == "", "el pase contra la pared (%s)" % b.build_problem("pase", Vector2i(bw - 3, 2), 1))
+	check(wall_was == "pared" and not b.layout.inner_walls.has(hatch) and b.layout.pass_cell == hatch, "abre una ventanilla en la pared")
+	check(b.layout.kitchen_works(), "y la cocina funciona")
+	check(b.create_room("comedor", Vector2i(0, 0), Vector2i(5, 5), walls_floor) == "", "se dibuja un comedor")
+	check(b.buy_furniture("mesa_4", Vector2i(2, 2), 0) == "", "y dentro van mesas")
+	check(b.layout.accessibility_problem() == "", "todo accesible")
 
 
 func test_local_expansion() -> void:
