@@ -197,6 +197,9 @@ Plan para escalar la IA (siguientes fases):
 
 ### 5.3 Distribución y decoración (editor isométrico)
 
+> Catálogo completo de muebles, familias, gamas, colecciones y reglas de efectos: ver
+> [MOBILIARIO.md](MOBILIARIO.md).
+
 **Dos visiones que comparten el mismo restaurante** (como en los Sims): el *modo
 construcción* (con el tiempo parado se monta el local) y el *modo vivir* (se ve cómo la
 gente usa lo que has montado). Lo que construyes cambia cómo se mueve y cómo se siente la
