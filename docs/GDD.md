@@ -421,15 +421,15 @@ vista del local y modo Construir). Todo sale de `game/ui/ui_style.gd` (`UiStyle`
 también rellena el tema global al arrancar.
 
 - **Letra**: Nunito (600–900), en `game/ui/fonts/` (licencia OFL).
-- **Colores**: texto azul marino (`#24324d`), tarjetas blancas con borde suave y sombra,
-  botón principal **amarillo** (`#ffcf5c`), selección en **azul** (`#4a8fe8`), dinero y
-  confirmar en **verde**, avisos en naranja y errores en rojo. Cada barrio tiene su color
-  (universitario azul, oficinas morado, alternativo rosa, acomodado naranja).
+- **Colores**: los menús son **blancos y azules**, elegantes y sobrios: texto azul marino
+  (`#24324d`), tarjetas blancas con borde suave y sombra, fondos azul muy claro
+  (`#f5f9ff`, `#e6f0fd`), y el **azul** (`#4a8fe8`) para botones principales, pestañas y
+  selección. Verde para dinero y confirmar, naranja y rojo solo para avisos y errores.
+  Cada barrio conserva su color en las barras de su tarjeta.
 - **Iconos**: SVG de trazo blanco en `game/ui/icons/`, teñidos por código.
 - **Piezas**: píldoras blancas (fecha, dinero, reputación, energía), chips con icono,
   barras por segmentos, recuadros de cifras y botones con un borde inferior más grueso.
-- **Oficina**: la única pantalla oscura (azul marino), como la pantalla de un ordenador,
-  con la pestaña elegida en amarillo.
+- **Oficina**: panel blanco azulado con tarjetas blancas, la pestaña elegida en azul.
 - **Ilustraciones**: las cabeceras de las tarjetas de barrio (`game/ui/art/`) son de
   momento recortes de la maqueta; hay que sustituirlas por arte definitivo.
 

@@ -28,13 +28,13 @@ const DESK := UiStyle.DESK
 const CARD := UiStyle.DESK_CARD
 const CARD_HI := UiStyle.DESK_CARD_HI
 const TEXT := UiStyle.DESK_TEXT
-const MUTED := Color("d3dbe7")
+const MUTED := Color("51607a")
 const DIM := UiStyle.DESK_MUTED
-const FAINT := Color("7f8aa0")
-const GOOD := Color("7fd18b")
-const WARN := Color("ffbe5c")
-const BAD := Color("ff7a7a")
-const ACCENT := UiStyle.YELLOW
+const FAINT := Color("9aa8bd")
+const GOOD := Color("2f9e58")
+const WARN := Color("d9861a")
+const BAD := Color("d94c4c")
+const ACCENT := UiStyle.BLUE_DARK
 const BLUE := UiStyle.BLUE
 ## Icono de cada sección.
 const MODULE_ICONS := {
@@ -59,7 +59,7 @@ var _refresh_left := 0.0
 
 
 func _ready() -> void:
-	add_theme_stylebox_override("panel", UiStyle.box(DESK, 34, 0, true, Color("3a4664"), 4))
+	add_theme_stylebox_override("panel", UiStyle.box(DESK, 34, 0, true, Color("d6e4f7"), 3))
 	var margin := MarginContainer.new()
 	for side in ["left", "right", "top", "bottom"]:
 		margin.add_theme_constant_override("margin_" + side, 26)
@@ -72,7 +72,7 @@ func _ready() -> void:
 	var header := HBoxContainer.new()
 	header.add_theme_constant_override("separation", 16)
 	column.add_child(header)
-	header.add_child(UiStyle.icon_badge("chart", UiStyle.YELLOW, UiStyle.YELLOW_INK, 76))
+	header.add_child(UiStyle.icon_badge("chart", UiStyle.BLUE, Color.WHITE, 76))
 	var heading := VBoxContainer.new()
 	heading.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	heading.add_theme_constant_override("separation", -2)
@@ -81,7 +81,7 @@ func _ready() -> void:
 	title_row.add_theme_constant_override("separation", 14)
 	heading.add_child(title_row)
 	title_row.add_child(UiStyle.label("Oficina", 42, TEXT, 900))
-	title_row.add_child(UiStyle.chip("Sede de gestión", UiStyle.YELLOW, "", 20, Color(UiStyle.YELLOW, 0.2)))
+	title_row.add_child(UiStyle.chip("Sede de gestión", UiStyle.BLUE_DARK, "", 20, UiStyle.BLUE_SOFT))
 	_time_hint = UiStyle.label("", 20, DIM, 700)
 	heading.add_child(_time_hint)
 	_pause = _button("Pausar", "secundario", func(): Game.clock.toggle_pause(), Vector2(190, 68), 24)
@@ -112,7 +112,7 @@ func _ready() -> void:
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		b.custom_minimum_size = Vector2(340, 70)
 		b.add_theme_font_size_override("font_size", 25)
-		UiStyle.style_tab(b, UiStyle.YELLOW, UiStyle.YELLOW_INK, CARD, MUTED)
+		UiStyle.style_tab(b, UiStyle.BLUE, Color.WHITE, CARD, MUTED)
 		b.pressed.connect(_show.bind(id))
 		var badge := Label.new()
 		badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -267,8 +267,8 @@ func _update_badges() -> void:
 		badge.visible = counts.has(id)
 		if badge.visible:
 			badge.text = str(counts[id])
-			badge.add_theme_stylebox_override("normal", _box(BAD if urgent.has(id) else WARN.darkened(0.15), 20, 0))
-			badge.add_theme_color_override("font_color", Color.WHITE if urgent.has(id) else Color("1f2430"))
+			badge.add_theme_stylebox_override("normal", _box(BAD if urgent.has(id) else UiStyle.BLUE, 20, 0))
+			badge.add_theme_color_override("font_color", Color.WHITE)
 
 
 ## Un mensaje abajo con lo que acaba de pasar; se desvanece solo.
@@ -345,7 +345,7 @@ func _todo(level: String, text: String, detail: String, module: String, button: 
 
 
 func _todo_row(item: Dictionary) -> void:
-	var colors := { "urgente": BAD, "aviso": WARN, "info": Color("64b5f6") }
+	var colors := { "urgente": BAD, "aviso": WARN, "info": UiStyle.BLUE }
 	var words := { "urgente": "Urgente", "aviso": "Aviso", "info": "Info" }
 	var panel := _sub_panel()
 	var row := panel.get_child(0) as HBoxContainer
@@ -374,7 +374,7 @@ func _summary() -> void:
 	var sales := float(f.income.get("ventas", 0.0)) + float(f.income.get("barra", 0.0))
 	var served: int = sim.day_stats["clientes_servidos"]
 	_stat(stats, "coins", GOOD, "Ventas hoy", HUD.format_money(sales) + " €", _delta(sales, yesterday.get("ingresos", -1.0)))
-	_stat(stats, "people", Color("8cc0f5"), "Clientes hoy", str(served), _delta(served, yesterday.get("clientes", -1.0)))
+	_stat(stats, "people", UiStyle.BLUE, "Clientes hoy", str(served), _delta(served, yesterday.get("clientes", -1.0)))
 	_stat(stats, "star", ACCENT, "Reputación", ("%.1f / 5" % sim.average_stars()).replace(".", ","),
 			_delta(sim.average_stars(), yesterday.get("reputacion", -1.0), true))
 	_stat(stats, "bolt", UiStyle.ORANGE, "Energía", "%d %%" % roundi(sim.manager.energy), sim.manager.energy_word())
@@ -464,7 +464,7 @@ func _week_strip() -> void:
 		var d := sim.schedule.day(wd)
 		var col := PanelContainer.new()
 		col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		col.add_theme_stylebox_override("panel", UiStyle.box(CARD_HI if wd != today else Color("41507a"), 16, 10))
+		col.add_theme_stylebox_override("panel", UiStyle.box(CARD_HI if wd != today else Color("cfe2fb"), 16, 10))
 		var box := VBoxContainer.new()
 		box.add_theme_constant_override("separation", 6)
 		box.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -490,7 +490,7 @@ func _week_strip() -> void:
 
 func _team_row(icon_name: String, name: String, role: String, value: float, what: String) -> void:
 	var row := _sub_panel().get_child(0) as HBoxContainer
-	row.add_child(UiStyle.icon_badge(icon_name, Color("fff1d6"), Color("b26a00"), 54))
+	row.add_child(UiStyle.icon_badge(icon_name, UiStyle.BLUE_SOFT, UiStyle.BLUE_DARK, 54))
 	var info := VBoxContainer.new()
 	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	info.add_theme_constant_override("separation", -2)
@@ -500,7 +500,7 @@ func _team_row(icon_name: String, name: String, role: String, value: float, what
 	var face := "smile" if value >= 60.0 else ("neutral" if value >= 40.0 else "sad")
 	var color := GOOD if value >= 60.0 else (WARN if value >= 40.0 else BAD)
 	row.add_child(UiStyle.icon_rect(face, color, 34))
-	var bar := UiStyle.bar(value, 100.0, color, 110, 14, Color("1b2232"))
+	var bar := UiStyle.bar(value, 100.0, color, 110, 14, Color("dce8f8"))
 	bar.tooltip_text = "%s %d" % [what, roundi(value)]
 	row.add_child(bar)
 	row.add_child(_fixed_label(str(roundi(value)), 22, TEXT, 40))
@@ -538,7 +538,7 @@ func _candidate_card(index: int) -> Control:
 	names.add_child(UiStyle.label(c["nombre"], 28, UiStyle.NAVY, 900))
 	names.add_child(UiStyle.label(StaffMember.ROLES[best[0]][0], 20, UiStyle.MUTED, 700))
 	top.add_child(names)
-	top.add_child(UiStyle.chip(str(roundi(best[1])), UiStyle.YELLOW_DARK, "star_outline", 22, Color("fff4d6")))
+	top.add_child(UiStyle.chip(str(roundi(best[1])), UiStyle.BLUE_DARK, "star_outline", 22, UiStyle.BLUE_SOFT))
 	box.add_child(UiStyle.label("Velocidad %d · Trato %d · Habilidad %d" % [c["velocidad"], c["trato"], c["habilidad"]], 19, UiStyle.INK, 700))
 	var bottom := HBoxContainer.new()
 	box.add_child(bottom)
@@ -595,7 +595,7 @@ class BarChart extends Control:
 			var h := (bottom - top) * values[i] / top_value
 			var w := minf(54.0, slot * 0.55)
 			var x := slot * i + (slot - w) / 2.0
-			var style := UiStyle.box(UiStyle.YELLOW if i == best and values[i] > 0.0 else Color("8cc0f5"), 8, 0)
+			var style := UiStyle.box(UiStyle.BLUE if i == best and values[i] > 0.0 else Color("a9cdf5"), 8, 0)
 			style.corner_radius_bottom_left = 2
 			style.corner_radius_bottom_right = 2
 			if h > 2.0:
@@ -882,7 +882,7 @@ func _planner_row(wd: int, is_today: bool, normal: float) -> void:
 				_shift.bind(wd, kind, -1), _shift.bind(wd, kind, 1), open))
 	var index := sim.day() + posmod(wd - Calendar.weekday(sim.day()), 7)
 	var expected := sim.expected_day_flow(index) / maxf(normal, 0.001)
-	row.add_child(_bar(expected if open else 0.0, 1.6, Color("64b5f6"), 120))
+	row.add_child(_bar(expected if open else 0.0, 1.6, UiStyle.BLUE, 120))
 	var over: bool = open and int(d["hasta"]) > sim.legal_last_entry
 	var word := "Cerrado" if not open else _demand_word(expected)
 	row.add_child(_fixed_label(word + (" · pasa de la licencia" if over else ""), 20, WARN if over else (FAINT if not open else MUTED), 0))
@@ -1033,7 +1033,7 @@ func _district_module() -> void:
 		var row := _row()
 		row.add_child(_fixed_label(Calendar.short_text(d) + (" · hoy" if i == 0 else ""), 22, TEXT, 230))
 		var value := sim.expected_day_flow(d) / maxf(normal, 0.001)
-		row.add_child(_bar(value, 1.6, Color("64b5f6"), 300))
+		row.add_child(_bar(value, 1.6, UiStyle.BLUE, 300))
 		row.add_child(_fixed_label("Cerrado" if not sim.schedule.is_open(Calendar.weekday(d)) else _demand_word(value), 22, MUTED, 0))
 
 
@@ -1216,7 +1216,7 @@ func _button(text: String, kind: String, action: Callable, min_size: Vector2 = V
 
 
 func _style_button(b: Button, kind: String) -> void:
-	UiStyle.style_button(b, { "primario": "amarillo", "secundario": "oscuro", "plano": "oscuro_plano", "peligro": "rojo" }.get(kind, "oscuro"))
+	UiStyle.style_button(b, { "primario": "azul", "secundario": "claro", "plano": "oscuro_plano", "peligro": "rojo" }.get(kind, "oscuro"))
 
 
 ## Valor con − y + a los lados.
@@ -1237,7 +1237,7 @@ func _stepper(text: String, width: float, on_minus: Callable, on_plus: Callable,
 
 
 func _bar(value: float, max_value: float, color: Color, width: float) -> ProgressBar:
-	return UiStyle.bar(value, max_value, color, width, 16, Color("1b2232"))
+	return UiStyle.bar(value, max_value, color, width, 16, Color("dce8f8"))
 
 
 static func _euros(value: float) -> String:

@@ -22,7 +22,7 @@ const ROLE_COLORS := {
 ## Estilo de cada tipo de opción: [fondo, texto].
 const OPTION_STYLES := {
 	"trabajo": [UiStyle.BLUE, Color.WHITE],
-	"coste": [UiStyle.YELLOW, UiStyle.YELLOW_INK],
+	"coste": [UiStyle.BLUE_SOFT, UiStyle.BLUE_DARK],
 	"aviso": [UiStyle.ORANGE, Color.WHITE],
 	"charla": [UiStyle.PAPER, UiStyle.NAVY],
 	"salir": [Color(0, 0, 0, 0), UiStyle.MUTED],

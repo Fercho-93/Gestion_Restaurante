@@ -458,7 +458,7 @@ func _refresh() -> void:
 			_button("Girar", UiStyle.SOFT, INK, build.turn, "rotate")
 			var price := 0.0 if build.sim.free_build or moving else build.sim.furniture_price(build.tipo)
 			var label := "Dejar aquí" if moving else ("Comprar · %d €" % int(price) if price > 0.0 else "Colocar gratis")
-			var confirm := _button(label, GOLD if not moving else GREEN, UiStyle.YELLOW_INK if not moving else Color.WHITE, build.confirm, "check")
+			var confirm := _button(label, BLUE if not moving else GREEN, Color.WHITE, build.confirm, "check")
 			confirm.disabled = build.problem != ""
 			_button("Cancelar", Color(0, 0, 0, 0), UiStyle.MUTED, build.cancel, "close")
 		BuildMode.Mode.PINTANDO:

@@ -33,7 +33,7 @@ func add(text: String, cell: Vector2i) -> void:
 	row.add_theme_constant_override("separation", 14)
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	b.add_child(row)
-	row.add_child(UiStyle.icon_badge("bell", UiStyle.YELLOW, UiStyle.YELLOW_INK, 48))
+	row.add_child(UiStyle.icon_badge("bell", UiStyle.BLUE_SOFT, UiStyle.BLUE, 48))
 	var label := UiStyle.label(text, 24, UiStyle.NAVY, 800)
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_child(label)

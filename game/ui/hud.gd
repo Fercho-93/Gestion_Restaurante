@@ -84,7 +84,7 @@ func _build_top_row() -> void:
 		b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		b.expand_icon = false
 		b.add_theme_constant_override("icon_max_width", 34)
-		UiStyle.style_tab(b, UiStyle.BLUE, Color.WHITE, Color("5d6f91"), Color("e8eef8"))
+		UiStyle.style_tab(b, UiStyle.BLUE, Color.WHITE, Color.WHITE, UiStyle.BLUE_DARK)
 	# Lo que hace el gestor baja a la segunda fila.
 	row.remove_child(info_label)
 	var spacer := Control.new()
@@ -164,7 +164,7 @@ func _build_status_row() -> void:
 	mrow.add_theme_constant_override("separation", 12)
 	mrow.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_manager_pill.add_child(mrow)
-	mrow.add_child(UiStyle.icon_badge("chef", Color("ffe3b3"), Color("b26a00"), 52))
+	mrow.add_child(UiStyle.icon_badge("chef", UiStyle.BLUE_SOFT, UiStyle.BLUE, 52))
 	var texts := VBoxContainer.new()
 	texts.add_theme_constant_override("separation", -4)
 	texts.size_flags_horizontal = Control.SIZE_EXPAND_FILL

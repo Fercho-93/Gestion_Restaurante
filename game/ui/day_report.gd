@@ -47,7 +47,7 @@ func show_report(r: Dictionary) -> void:
 	var head := HBoxContainer.new()
 	head.add_theme_constant_override("separation", 16)
 	_body.add_child(head)
-	head.add_child(UiStyle.icon_badge("moon", UiStyle.NAVY, UiStyle.YELLOW, 64))
+	head.add_child(UiStyle.icon_badge("moon", UiStyle.BLUE, Color.WHITE, 64))
 	var titles := VBoxContainer.new()
 	titles.add_theme_constant_override("separation", -4)
 	titles.size_flags_horizontal = Control.SIZE_EXPAND_FILL

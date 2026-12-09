@@ -10,7 +10,7 @@ const INK := Color("3c4a63")
 const MUTED := Color("6b778c")
 const FAINT := Color("9aa5b5")
 const LINE := Color("e3e9f2")
-const CREAM := Color("fffaf1")
+const CREAM := Color("f5f9ff")
 const PAPER := Color("ffffff")
 const SOFT := Color("f3f6fb")
 const SKY := Color("cfe2f4")
@@ -25,12 +25,13 @@ const RED := Color("e25b5b")
 const ORANGE := Color("f39a3d")
 const PURPLE := Color("8b7fd6")
 const PINK := Color("e07ab0")
-## Oficina: panel oscuro como una pantalla, con tarjetas azul marino.
-const DESK := Color("232b3d")
-const DESK_CARD := Color("2f394f")
-const DESK_CARD_HI := Color("3a4560")
-const DESK_TEXT := Color("eef2f8")
-const DESK_MUTED := Color("aab4c5")
+## Oficina: panel blanco azulado con tarjetas blancas (nombres DESK_* por historia).
+const DESK := Color("f5f9ff")
+const DESK_CARD := Color("ffffff")
+const DESK_CARD_HI := Color("eaf2fd")
+const DESK_TEXT := NAVY
+const DESK_MUTED := Color("6b7a93")
+const BLUE_SOFT := Color("e6f0fd")
 
 static var _fonts := {}
 
@@ -139,11 +140,11 @@ static func style_button(b: Button, kind: String) -> void:
 	var fg: Color
 	var border := Color(0, 0, 0, 0)
 	match kind:
-		"amarillo":
-			bg = YELLOW
-			fg = YELLOW_INK
-			border = YELLOW_DARK
-		"azul":
+		"claro":
+			bg = BLUE_SOFT
+			fg = BLUE_DARK
+			border = Color("cfe0f8")
+		"amarillo", "azul":
 			bg = BLUE
 			fg = Color.WHITE
 			border = BLUE_DARK
@@ -156,11 +157,12 @@ static func style_button(b: Button, kind: String) -> void:
 			fg = Color.WHITE
 			border = RED.darkened(0.2)
 		"oscuro":
-			bg = Color("4b5875")
-			fg = Color.WHITE
+			bg = BLUE_SOFT
+			fg = BLUE_DARK
+			border = Color("cfe0f8")
 		"oscuro_plano":
-			bg = Color("3a4560")
-			fg = DESK_TEXT
+			bg = Color("eaf2fd")
+			fg = BLUE_DARK
 		"fantasma":
 			bg = Color(1, 1, 1, 0)
 			fg = BLUE_DARK
@@ -169,7 +171,7 @@ static func style_button(b: Button, kind: String) -> void:
 			fg = NAVY
 			border = LINE
 	var radius := 18
-	var normal := box(bg, radius, 18, kind in ["amarillo", "azul", "verde", "blanco"], border, 2 if border.a > 0.0 else 0)
+	var normal := box(bg, radius, 18, kind in ["amarillo", "azul", "verde", "blanco", "claro"], border, 2 if border.a > 0.0 else 0)
 	normal.border_width_bottom = 4 if border.a > 0.0 else 0
 	var hover := normal.duplicate() as StyleBoxFlat
 	hover.bg_color = bg.lightened(0.08) if kind != "fantasma" else Color(BLUE, 0.08)

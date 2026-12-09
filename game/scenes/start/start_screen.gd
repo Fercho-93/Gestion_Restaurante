@@ -152,9 +152,9 @@ class SelectCard extends PanelContainer:
 		_normal.content_margin_top = padding
 		_normal.content_margin_bottom = padding + 6
 		_active = _normal.duplicate()
-		_active.border_color = UiStyle.YELLOW
+		_active.border_color = UiStyle.BLUE
 		_active.set_border_width_all(4)
-		_active.shadow_color = Color(UiStyle.YELLOW_DARK, 0.4)
+		_active.shadow_color = Color(UiStyle.BLUE, 0.35)
 		_active.shadow_size = 22
 		_active.shadow_offset = Vector2(0, 6)
 		add_theme_stylebox_override("panel", _normal)

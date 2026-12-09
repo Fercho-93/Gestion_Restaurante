@@ -71,7 +71,7 @@ func _build_rotate_overlay() -> void:
 	box.alignment = BoxContainer.ALIGNMENT_CENTER
 	box.add_theme_constant_override("separation", 30)
 	panel.add_child(box)
-	var icon := UiStyle.icon_rect("rotate", UiStyle.YELLOW_DARK, 220)
+	var icon := UiStyle.icon_rect("rotate", UiStyle.BLUE, 220)
 	icon.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	box.add_child(icon)
 	var text := UiStyle.label("Gira el móvil\npara jugar en horizontal", 72, UiStyle.NAVY, 900, true)
