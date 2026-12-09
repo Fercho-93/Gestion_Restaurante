@@ -103,33 +103,66 @@ func _build_floors() -> void:
 		var mat := StandardMaterial3D.new()
 		mat.vertex_color_use_as_albedo = true
 		if layout.floor_catalog.has(key):
+			# Textura continua en coordenadas del mundo: el suelo es una sola pieza, sin
+			# cuadrícula de casillas; cada textura cubre 2 × 2 casillas.
 			mat.albedo_texture = FinishTextures.floor_texture(key)
-			mat.roughness = 1.0 - 0.7 * float(layout.floor_catalog[key].get("brillo", 0.4))
+			mat.uv1_triplanar = true
+			mat.uv1_world_triplanar = true
+			mat.uv1_scale = Vector3(0.5, 0.5, 0.5)
+			mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+			mat.roughness = clampf(0.85 - 0.5 * float(layout.floor_catalog[key].get("brillo", 0.4)), 0.35, 0.9)
+			mat.metallic_specular = 0.6
 		else:
 			mat.roughness = 0.85
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
 		mm.use_colors = true
 		var tile := BoxMesh.new()
-		tile.size = Vector3(0.98, 0.1, 0.98)
+		tile.size = Vector3(1.0, 0.1, 1.0)
 		mm.mesh = tile
 		mm.instance_count = cells.size()
 		for i in cells.size():
 			var c: Vector2i = cells[i]
 			var height := -0.1 if c.x < 0 else -0.05
 			mm.set_instance_transform(i, Transform3D(Basis(), Vector3(c.x, height, c.y)))
-			var tint := 0.8 + 0.05 * float(posmod(c.x * 73 + c.y * 151, 7)) / 6.0
-			if (c.x + c.y) % 2 == 0:
-				tint -= 0.02
-			var color := Color(tint, tint, tint)
+			var color := Color.WHITE
 			if not layout.floor_catalog.has(key):
-				color = (STREET_COLOR if key == "calle" else _zone_color(c)) * tint
-				color.a = 1.0
+				color = STREET_COLOR if key == "calle" else _zone_color(c)
 			mm.set_instance_color(i, color)
 		var node := MultiMeshInstance3D.new()
 		node.multimesh = mm
 		node.material_override = mat
 		_floor_root.add_child(node)
+	_wall_shade()
+
+
+## Sombra suave en el suelo al pie de las paredes (como la oclusión ambiental).
+func _wall_shade() -> void:
+	var layout := sim.layout
+	var mat := StandardMaterial3D.new()
+	mat.albedo_texture = FinishTextures.edge_texture()
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR
+	var depth := 0.7
+	# Pared del fondo: el lado oscuro del degradado pegado a la pared (z = -0.5).
+	var north := _shade_quad(Vector2(layout.size.x, depth), Vector3(layout.size.x / 2.0 - 0.5, 0.004, -0.5 + depth / 2.0), 0.0, mat)
+	north.name = "SombraFondo"
+	var west := _shade_quad(Vector2(layout.size.y, depth), Vector3(-0.5 + depth / 2.0, 0.004, layout.size.y / 2.0 - 0.5), PI / 2.0, mat)
+	west.name = "SombraFachada"
+
+
+func _shade_quad(size: Vector2, pos: Vector3, yaw: float, mat: Material) -> MeshInstance3D:
+	var m := MeshInstance3D.new()
+	var plane := PlaneMesh.new()
+	plane.size = size
+	m.mesh = plane
+	m.material_override = mat
+	m.position = pos
+	m.rotation.y = yaw
+	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_floor_root.add_child(m)
+	return m
 
 
 func _zone_color(cell: Vector2i) -> Color:

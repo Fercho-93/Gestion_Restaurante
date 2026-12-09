@@ -610,6 +610,10 @@ Hito 1 en curso:
   vasos, grifo de cerveza y plantas; tabiques que cierran cocina, almacén y despacho;
   azulejo y baldas con tarros en la pared de la cocina; y dos adornos nuevos de pared en
   Decoración: estante con plantas y plantas colgantes.
+- ✅ Acabado gráfico menos "prototipo": suelos continuos sin cuadrícula (la textura se pinta
+  en coordenadas del mundo), vinílico liso, sombras de contacto suaves bajo cada mueble y
+  sombreado en la base de las paredes, sol con sombras más nítidas y luz de relleno fría,
+  mapeo de tonos fílmico, brillo suave en las luces y antialiasing (MSAA 2x).
 - Siguiente (por decisión del jugador, antes que la gestión): paso 2 del modo
   construcción, objetos inteligentes y ambiente por mesa y zona.
 

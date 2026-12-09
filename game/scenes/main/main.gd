@@ -22,6 +22,8 @@ var _grab_moved := false
 
 func _ready() -> void:
 	sun.rotation_degrees = Vector3(-55, 30, 0)
+	# Luz de relleno fría desde el lado contrario: las caras en sombra no quedan planas.
+	$Fill.rotation_degrees = Vector3(-35, -150, 0)
 	world.setup(Game.sim)
 	camera.fit_layout(Game.sim.layout.size)
 	hud.show_info("Toca: suelo = ir · persona = hablar · a ti = trabajar")
@@ -58,12 +60,13 @@ func _process(_delta: float) -> void:
 		return
 	_day = day
 	var night := 1.0 - day
-	sun.light_energy = lerpf(0.12, 0.85, day)
+	sun.light_energy = lerpf(0.12, 1.0, day)
+	$Fill.light_energy = lerpf(0.06, 0.16, day)
 	sun.light_color = Color(0.55, 0.6, 0.95).lerp(Color(1.0, 0.93, 0.82), day)
 	var env := $Environment.environment as Environment
 	env.background_color = Color("141a33").lerp(Color("b4d3f0"), day)
 	env.ambient_light_color = Color(0.36, 0.42, 0.7).lerp(Color(0.97, 0.93, 0.88), day)
-	env.ambient_light_energy = lerpf(0.42, 0.35, day)
+	env.ambient_light_energy = lerpf(0.42, 0.24, day)
 	world.finishes.set_night(night)
 	for light in get_tree().get_nodes_in_group("luz_ambiente"):
 		light.light_energy = float(light.get_meta("base", 1.0)) * lerpf(0.35, 1.0, night)

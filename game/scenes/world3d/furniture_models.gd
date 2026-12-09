@@ -166,7 +166,45 @@ static func build(def: Dictionary, rot: int = 0, ghost: bool = false) -> Node3D:
 			_kitchen_item(root, def.get("estilo", ""), ghost)
 		_:
 			_box(root, Vector3(0.8, 0.8, 0.8), Vector3(0, 0.4, 0), Color("b0bec5"), ghost)
+	if not ghost and not def.get("techo", false):
+		_contact_shadow(root, def)
 	return root
+
+
+## Mancha de sombra suave bajo el mueble, para que "pise" el suelo.
+static func _contact_shadow(root: Node3D, def: Dictionary) -> void:
+	var cells: Array = def.get("huella", [[0, 0]])
+	var lo := Vector2(INF, INF)
+	var hi := Vector2(-INF, -INF)
+	for c in cells:
+		lo = Vector2(minf(lo.x, c[0]), minf(lo.y, c[1]))
+		hi = Vector2(maxf(hi.x, c[0]), maxf(hi.y, c[1]))
+	var size := hi - lo + Vector2.ONE
+	var grow := 1.0
+	if def.get("tipo", "") == "mesa":
+		size = Vector2(1.8, 1.8) if int(def.get("plazas", 2)) == 4 else Vector2(2.6, 1.3)
+		grow = 1.0
+	var m := MeshInstance3D.new()
+	var plane := PlaneMesh.new()
+	plane.size = size * 1.25 * grow
+	m.mesh = plane
+	m.material_override = _blob_material()
+	m.position = Vector3((lo.x + hi.x) / 2.0, 0.006, (lo.y + hi.y) / 2.0)
+	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(m)
+
+
+static var _blob_mat: StandardMaterial3D
+
+
+static func _blob_material() -> StandardMaterial3D:
+	if _blob_mat == null:
+		_blob_mat = StandardMaterial3D.new()
+		_blob_mat.albedo_texture = FinishTextures.blob_texture()
+		_blob_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		_blob_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_blob_mat.render_priority = -1
+	return _blob_mat
 
 
 ## Equipos de cocina de acero. Sin girar, el frente mira hacia la cámara del juego.

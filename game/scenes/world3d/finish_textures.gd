@@ -22,6 +22,8 @@ static func art_texture(id: String) -> ImageTexture:
 static func _cached(key: String, make: Callable) -> ImageTexture:
 	if not _cache.has(key):
 		var img: Image = make.call()
+		if img != null:
+			img.generate_mipmaps()
 		_cache[key] = ImageTexture.create_from_image(img) if img != null else null
 	return _cache[key]
 
@@ -52,18 +54,18 @@ static func _floor_image(id: String) -> Image:
 					var vein := 1.0 - smoothstep(0.0, 0.05, absf(n - 0.5))
 					var v := 0.92 - vein * 0.13 + (fine.get_pixel(x, y).r - 0.5) * 0.03
 					var c := Color(v, v - 0.005, v - 0.02)
-					if x % 64 < 2 or y % 64 < 2:  # junta entre baldosas
-						c = Color("c9c6bf")
+					if x < 1 or y < 1:  # junta fina entre piezas grandes
+						c = c.darkened(0.06)
 					img.set_pixel(x, y, c)
 		"cocina":
 			for y in SIZE:
 				for x in SIZE:
 					var tile := Vector2i(x / 32, y / 32)
-					var tone := 0.97 + float(((tile.x * 7 + tile.y * 13) % 5)) * 0.012
-					var c := Color("c7dde0") * tone
+					var tone := 0.98 + float(((tile.x * 7 + tile.y * 13) % 5)) * 0.008 + (fine.get_pixel(x, y).r - 0.5) * 0.03
+					var c := Color("d3e3e5") * tone
 					c.a = 1.0
-					if x % 32 < 2 or y % 32 < 2:
-						c = Color("9fb4b8")
+					if x % 32 < 1 or y % 32 < 1:
+						c = Color("bccfd2")
 					img.set_pixel(x, y, c)
 		"oficina":
 			for y in SIZE:
@@ -72,19 +74,15 @@ static func _floor_image(id: String) -> Image:
 					var base := Color("5d6b82")
 					var v := 1.0 + f * 0.35
 					var c := Color(base.r * v, base.g * v, base.b * v)
-					if x % 64 == 0 or y % 64 == 0:
-						c = c.darkened(0.2)
+					c = c.lightened(0.0)
 					img.set_pixel(x, y, c)
-		_:  # vinílico: baldosas crema en damero suave
+		_:  # vinílico: lámina continua crema, sin juntas, con un leve moteado
 			for y in SIZE:
 				for x in SIZE:
-					var odd := ((x / 64) + (y / 64)) % 2 == 1
-					var base := Color("e6dcc8") if odd else Color("ded3bd")
-					var f := (fine.get_pixel(x, y).r - 0.5) * 0.05
-					var c := Color(base.r + f, base.g + f, base.b + f)
-					if x % 64 < 1 or y % 64 < 1:
-						c = c.darkened(0.08)
-					img.set_pixel(x, y, c)
+					var base := Color("dccbb0")
+					var n := (grain.get_pixel(x, y).r - 0.5) * 0.05
+					var f := (fine.get_pixel(x, y).r - 0.5) * 0.018
+					img.set_pixel(x, y, Color(base.r + n + f, base.g + n + f, base.b + n * 0.8 + f))
 	return img
 
 
@@ -106,6 +104,28 @@ static func _planks(img: Image, grain: Image, fine: Image, count: int, palette: 
 
 
 # --- Paredes -----------------------------------------------------------------------------
+
+## Degradado redondo oscuro en el centro y transparente en el borde (sombra de contacto).
+static func blob_texture() -> ImageTexture:
+	return _cached("blob", func():
+		var n := 64
+		var img := Image.create(n, n, false, Image.FORMAT_RGBA8)
+		for y in n:
+			for x in n:
+				var d := Vector2(x - n / 2.0 + 0.5, y - n / 2.0 + 0.5).length() / (n / 2.0)
+				img.set_pixel(x, y, Color(0.08, 0.06, 0.05, 0.55 * pow(clampf(1.0 - d, 0.0, 1.0), 1.4)))
+		return img)
+
+
+## Degradado lineal: oscuro arriba, transparente abajo (sombra al pie de las paredes).
+static func edge_texture() -> ImageTexture:
+	return _cached("edge", func():
+		var img := Image.create(4, 64, false, Image.FORMAT_RGBA8)
+		for y in 64:
+			for x in 4:
+				img.set_pixel(x, y, Color(0.08, 0.06, 0.05, 0.42 * pow(1.0 - y / 63.0, 2.0)))
+		return img)
+
 
 static func _wall_image(id: String) -> Image:
 	var img := Image.create(SIZE, SIZE, false, Image.FORMAT_RGBA8)
