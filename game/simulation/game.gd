@@ -38,6 +38,20 @@ func start(barrio_id: String, local_id: String = "") -> void:
 	get_tree().change_scene_to_file(MAIN_SCENE)
 
 
+## En el navegador, el primer toque pone el juego a pantalla completa (el navegador solo
+## lo permite como respuesta a un toque). Si instalas la web como app, ya va a pantalla
+## completa y esto no hace nada.
+func _input(event: InputEvent) -> void:
+	if _fullscreen_tried or not OS.has_feature("web"):
+		return
+	if (event is InputEventScreenTouch and event.pressed) or (event is InputEventMouseButton and event.pressed):
+		_fullscreen_tried = true
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
+
+
+var _fullscreen_tried := false
+
+
 func _ready() -> void:
 	# La estética del juego (fuente, botones, tarjetas) para todas las pantallas.
 	var theme := ThemeDB.get_project_theme()
