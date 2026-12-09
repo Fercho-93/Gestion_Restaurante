@@ -24,6 +24,11 @@ var _highlight: MeshInstance3D
 ## Luces de pared: [OmniLight3D, energía de base]
 var _lights: Array = []
 var _glows: Array = []
+## Paredes de cada lado ("N" fondo, "O" fachada), enteras y recortadas (cuando la cámara
+## gira y la pared quedaría delante, se ve solo un murete bajo, como en los Sims).
+var _side_full := {}
+var _side_stub := {}
+var _hidden_sides := {}
 
 
 func setup(restaurant_sim: RestaurantSim) -> void:
@@ -64,6 +69,13 @@ func rebuild() -> void:
 			child.queue_free()
 	_lights.clear()
 	_glows.clear()
+	for side in ["N", "O"]:
+		_side_full[side] = Node3D.new()
+		_wall_root.add_child(_side_full[side])
+		_side_stub[side] = Node3D.new()
+		_side_stub[side].visible = false
+		_wall_root.add_child(_side_stub[side])
+	_hidden_sides.clear()
 	_build_floors()
 	_build_walls()
 	_build_rooms()
@@ -137,6 +149,10 @@ func _build_walls() -> void:
 	var h := layout.size.y
 	# Esquina de las dos paredes.
 	_box(Vector3(THICKNESS, H, THICKNESS), Vector3(-0.6, H / 2.0, -0.6), _style_mat("crema"))
+	# Muretes para cuando la pared entera tape la vista.
+	var stub := _trim_mat("remate", Color("fbf8f2"))
+	_box(Vector3(w, 0.22, THICKNESS), Vector3(w / 2.0 - 0.5, 0.11, -0.6), stub, _side_stub["N"])
+	_box(Vector3(THICKNESS, 0.22, h), Vector3(-0.6, 0.11, h / 2.0 - 0.5), stub, _side_stub["O"])
 	for key in layout.walls:
 		var key_text: String = key
 		_segment(key_text.substr(0, 1), int(key_text.substr(1)), layout.walls[key], key_text)
@@ -145,11 +161,11 @@ func _build_walls() -> void:
 	if not rows.is_empty():
 		var first: int = rows.min()
 		var span: int = rows.max() - first + 1
-		_box(Vector3(THICKNESS, 0.3, span), Vector3(-0.6, H - 0.15, first + span / 2.0 - 0.5), _style_mat("crema"))
+		_box(Vector3(THICKNESS, 0.3, span), Vector3(-0.6, H - 0.15, first + span / 2.0 - 0.5), _style_mat("crema"), _side_full["O"])
 		for z in [first - 0.5, rows.max() + 0.5]:
-			_box(Vector3(THICKNESS + 0.04, H, 0.08), Vector3(-0.6, H / 2.0, z), _frame_mat)
+			_box(Vector3(THICKNESS + 0.04, H, 0.08), Vector3(-0.6, H / 2.0, z), _frame_mat, _side_full["O"])
 	# Cartel del restaurante sobre la pared del fondo.
-	var board := _box(Vector3(2.9, 0.42, 0.08), Vector3(w * 0.55, H + 0.3, -0.62), Color("5e3a1c"))
+	var board := _box(Vector3(2.9, 0.42, 0.08), Vector3(w * 0.55, H + 0.3, -0.62), Color("5e3a1c"), _side_full["N"])
 	board.name = "CartelTabla"
 	var sign_label := Label3D.new()
 	sign_label.text = "MI RESTAURANTE"
@@ -158,14 +174,19 @@ func _build_walls() -> void:
 	sign_label.pixel_size = 0.0036
 	sign_label.modulate = Color("f3e6d3")
 	sign_label.position = Vector3(w * 0.55, H + 0.3, -0.57)
-	_wall_root.add_child(sign_label)
+	_side_full["N"].add_child(sign_label)
 	if h <= 0:
 		return
 
 
 func _segment(side: String, index: int, seg: Dictionary, key: String) -> void:
 	var layout := sim.layout
-	var mat := _style_mat(seg["estilo"])
+	var style: String = seg["estilo"]
+	var in_kitchen := side == "N" and _is_kitchen_column(index)
+	# En la cocina, la pintura de serie se ve como azulejo blanco.
+	if in_kitchen and style == "crema":
+		style = "azulejo"
+	var mat := _style_mat(style)
 	var opening: String = seg["abertura"]
 	match opening:
 		"ventana_pequena":
@@ -176,10 +197,12 @@ func _segment(side: String, index: int, seg: Dictionary, key: String) -> void:
 			_window(side, index, mat, 0.9, 0.1, 1.45)
 		_:
 			_wbox(side, index, 0.0, H / 2.0, 0.0, 1.0, H, THICKNESS, mat)
-	_trim(side, index, seg["estilo"], opening)
+	_trim(side, index, style, opening)
 	var decor: String = seg["adorno"]
 	if decor != "":
 		_decor(side, index, decor)
+	elif in_kitchen and opening == "":
+		_kitchen_shelf(side, index)
 
 
 ## Molduras por dentro: rodapié de madera, remate arriba y, en las paredes pintadas, un
@@ -194,6 +217,26 @@ func _trim(side: String, index: int, style: String, opening: String) -> void:
 			color = Color("5f7fa6")
 		_wbox(side, index, 0.0, 0.36, face + 0.01, 1.0, 0.6, 0.02, _trim_mat("zocalo_" + style, color))
 		_wbox(side, index, 0.0, 0.67, face + 0.02, 1.0, 0.04, 0.04, _trim_mat("moldura", Color("fbf8f2")))
+
+
+func _is_kitchen_column(x: int) -> bool:
+	for zone in sim.layout.zones:
+		if zone["nombre"] == "Cocina":
+			var r: Rect2i = zone["rect"]
+			return x >= r.position.x and x < r.end.x
+	return false
+
+
+## Balda de acero en la pared de la cocina con tarros, botes y una sartén colgada.
+func _kitchen_shelf(side: String, index: int) -> void:
+	var face := THICKNESS / 2.0
+	var steel := _trim_mat("acero", Color("c7ccd1"))
+	_wbox(side, index, 0.0, 1.25, face + 0.13, 0.9, 0.03, 0.26, steel)
+	for k in 3:
+		var u := -0.28 + k * 0.28
+		var colors := [Color("e8d9b0"), Color("d1495b"), Color("f3efe7")]
+		_wbox(side, index, u, 1.34 + (k % 2) * 0.03, face + 0.13, 0.12, 0.16 + (k % 2) * 0.06, 0.12, _trim_mat("tarro%d" % k, colors[k]))
+	_wbox(side, index, 0.25, 0.98, face + 0.03, 0.26, 0.26, 0.03, _trim_mat("sarten", Color("2a2d34")))
 
 
 func _trim_mat(key: String, color: Color) -> StandardMaterial3D:
@@ -244,6 +287,23 @@ func _decor(side: String, index: int, id: String) -> void:
 			var shade := _wbox(side, index, 0.0, 1.22, face + 0.07, 0.2, 0.22, 0.12, Color(WARM))
 			_glow(shade, WARM)
 			_wall_light(side, index, 1.15, face + 0.4, WARM, 0.9, 2.8)
+		"estante_plantas":
+			_wbox(side, index, 0.0, 1.1, face + 0.12, 0.9, 0.04, 0.24, Color("a8764a"))
+			for k in 3:
+				var u := -0.3 + k * 0.3
+				var pot := Color("f3efe7") if k != 1 else Color("c46a3c")
+				_wbox(side, index, u, 1.2, face + 0.12, 0.14, 0.16, 0.14, pot)
+				for leaf in 3:
+					var p := _wpos(side, index, u + (leaf - 1) * 0.06, 1.34 + (leaf % 2) * 0.05, face + 0.12)
+					_ball(p, 0.08, Color("5d9e4f") if (k + leaf) % 2 == 0 else Color("8cc063"), side)
+		"planta_colgante":
+			_wbox(side, index, 0.0, 1.45, face + 0.12, 0.26, 0.16, 0.2, Color("f3efe7"))
+			for k in 9:
+				var u := -0.36 + k * 0.09
+				var drop := 0.35 + float((k * 7) % 5) * 0.12
+				for j in int(drop / 0.12):
+					var p := _wpos(side, index, u + sin(j * 1.3 + k) * 0.03, 1.48 - j * 0.12, face + 0.08 + (k % 2) * 0.04)
+					_ball(p, 0.05, Color("4f8f3f") if (j + k) % 3 == 0 else Color("6aa84f"), side)
 		"neon":
 			_wbox(side, index, 0.0, 1.05, face - 0.01, 0.9, 0.34, 0.03, Color("2b2f3a"))
 			var label := Label3D.new()
@@ -256,8 +316,21 @@ func _decor(side: String, index: int, id: String) -> void:
 			label.position = _wpos(side, index, 0.0, 1.05, face + 0.03)
 			if side == "O":
 				label.rotation.y = PI / 2.0
-			_wall_root.add_child(label)
+			_side_full[side].add_child(label)
 			_wall_light(side, index, 1.05, face + 0.5, Color("ff6fb5"), 0.5, 2.4)
+
+
+func _ball(pos: Vector3, radius: float, color: Color, side: String) -> void:
+	var m := MeshInstance3D.new()
+	var mesh := SphereMesh.new()
+	mesh.radius = radius
+	mesh.height = radius * 2.0
+	mesh.radial_segments = 10
+	mesh.rings = 5
+	m.mesh = mesh
+	m.material_override = _trim_mat("hoja_" + color.to_html(), color)
+	m.position = pos
+	_side_full[side].add_child(m)
 
 
 func _art(side: String, index: int, id: String, u: float, v: float, w: float, width: float, height: float) -> void:
@@ -273,7 +346,7 @@ func _art(side: String, index: int, id: String, u: float, v: float, w: float, wi
 	quad.position = _wpos(side, index, u, v, w)
 	if side == "O":
 		quad.rotation.y = PI / 2.0
-	_wall_root.add_child(quad)
+	_side_full[side].add_child(quad)
 
 
 func _wall_light(side: String, index: int, v: float, w: float, color: Color, energy: float, reach: float) -> void:
@@ -282,7 +355,7 @@ func _wall_light(side: String, index: int, v: float, w: float, color: Color, ene
 	light.omni_range = reach
 	light.light_energy = energy
 	light.position = _wpos(side, index, 0.0, v, w)
-	_wall_root.add_child(light)
+	_side_full[side].add_child(light)
 	_lights.append([light, energy])
 
 
@@ -296,10 +369,10 @@ func _wpos(side: String, index: int, u: float, v: float, w: float) -> Vector3:
 
 func _wbox(side: String, index: int, u: float, v: float, w: float, size_u: float, size_v: float, size_w: float, material: Variant) -> MeshInstance3D:
 	var size := Vector3(size_u, size_v, size_w) if side == "N" else Vector3(size_w, size_v, size_u)
-	return _box(size, _wpos(side, index, u, v, w), material)
+	return _box(size, _wpos(side, index, u, v, w), material, _side_full[side])
 
 
-func _box(size: Vector3, pos: Vector3, material: Variant) -> MeshInstance3D:
+func _box(size: Vector3, pos: Vector3, material: Variant, parent: Node3D = null) -> MeshInstance3D:
 	var m := MeshInstance3D.new()
 	var mesh := BoxMesh.new()
 	mesh.size = size
@@ -312,7 +385,7 @@ func _box(size: Vector3, pos: Vector3, material: Variant) -> MeshInstance3D:
 		mat.roughness = 0.7
 		m.material_override = mat
 	m.position = pos
-	_wall_root.add_child(m)
+	(parent if parent != null else _wall_root).add_child(m)
 	return m
 
 
@@ -356,6 +429,26 @@ func set_night(value: float) -> void:
 		var light: OmniLight3D = entry[0]
 		if is_instance_valid(light):
 			light.light_energy = float(entry[1]) * lerpf(0.35, 1.0, night)
+
+
+## La cámara gira: la pared que quedaría entre la cámara y el local se recorta.
+func _process(_delta: float) -> void:
+	var camera := get_viewport().get_camera_3d()
+	if camera == null or _side_full.is_empty():
+		return
+	var back := camera.global_transform.basis.z
+	var hide := { "N": back.z < -0.2, "O": back.x < -0.2 }
+	for side in hide:
+		if _hidden_sides.get(side, false) == hide[side] or not is_instance_valid(_side_full[side]):
+			continue
+		_hidden_sides[side] = hide[side]
+		_side_full[side].visible = not hide[side]
+		_side_stub[side].visible = hide[side]
+
+
+## ¿Está recortada la pared de ese lado? ("N" o "O")
+func side_hidden(side: String) -> bool:
+	return _hidden_sides.get(side, false)
 
 
 ## Segmento de pared bajo un punto de la pantalla ("" si no hay).

@@ -604,6 +604,12 @@ Hito 1 en curso:
   paredes con rodapié, zócalo y moldura, barra de madera con encimera de mármol y luz
   cálida, fogones con ollas y campana, almacén con estanterías, y fuera césped, calzada,
   árboles, farolas, toldo a rayas y edificios del barrio al fondo.
+- ✅ Cámara giratoria: con un dedo quieto apoyado y otro dando vueltas a su alrededor (Q / E en
+  el ordenador) se gira la vista. La pared que quedaría delante se recorta a un murete bajo y
+  los edificios del fondo se esconden. Barra con caja registradora, vitrina con bollería,
+  vasos, grifo de cerveza y plantas; tabiques que cierran cocina, almacén y despacho;
+  azulejo y baldas con tarros en la pared de la cocina; y dos adornos nuevos de pared en
+  Decoración: estante con plantas y plantas colgantes.
 - Siguiente (por decisión del jugador, antes que la gestión): paso 2 del modo
   construcción, objetos inteligentes y ambiente por mesa y zona.
 

@@ -358,7 +358,7 @@ func _show_tab(tab: String) -> void:
 			_add_card("t:quitar", "Tirar pared o puerta", "Recuperas la mitad", Icon.new("pared", "quitar"), build.choose_inner.bind("quitar"))
 		"ampliar":
 			_cards.add_child(_license_card())
-		"cuadros", "luces":
+		"cuadros", "luces", "decoracion":
 			for id in layout.catalog:
 				var def: Dictionary = layout.catalog[id]
 				if def.get("categoria", "") == tab:
@@ -591,6 +591,18 @@ class Icon extends Control:
 				for r in [34.0, 24.0, 15.0]:
 					draw_circle(c + Vector2(0, -14), r, Color(1.0, 0.85, 0.55, 0.22))
 				draw_rect(Rect2(c + Vector2(-14, -28), Vector2(28, 26)), Color("ffd9a0"))
+			"estante_plantas":
+				draw_rect(Rect2(c + Vector2(-60, 10), Vector2(120, 10)), Color("a8764a"))
+				for i in 3:
+					var x := -40.0 + i * 40.0
+					draw_rect(Rect2(c + Vector2(x - 12, -10), Vector2(24, 20)), Color("f3efe7") if i != 1 else Color("c46a3c"))
+					draw_circle(c + Vector2(x, -18), 15.0, Color("5d9e4f") if i % 2 == 0 else Color("8cc063"))
+			"planta_colgante":
+				draw_rect(Rect2(c + Vector2(-16, -44), Vector2(32, 22)), Color("f3efe7"))
+				for i in 7:
+					var x := -30.0 + i * 10.0
+					draw_line(c + Vector2(x * 0.4, -24), c + Vector2(x, 30 - (i % 3) * 14), Color("4f8f3f"), 4.0)
+					draw_circle(c + Vector2(x, 30 - (i % 3) * 14), 6.0, Color("8cc063"))
 			"neon":
 				draw_rect(Rect2(c + Vector2(-62, -22), Vector2(124, 44)), Color("2b2f3a"))
 				draw_string(ThemeDB.fallback_font, c + Vector2(-50, 9), "ABIERTO", HORIZONTAL_ALIGNMENT_LEFT, -1, 26, Color("ff6fb5"))

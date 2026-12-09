@@ -299,6 +299,21 @@ func test_camera_follows_fingers() -> void:
 	check(cam.screen_to_ground((a + b) / 2.0).distance_to(mid_ground) < 0.01, "el zoom va hacia los dedos")
 	_touch(cam, 0, a, false)
 	_touch(cam, 1, b, false)
+	# Girar: un dedo quieto y el otro dando la vuelta a su alrededor.
+	var yaw_before := cam.yaw
+	var pivot := Vector2(400, 300)
+	var spin := pivot + Vector2(250, 0)
+	_touch(cam, 0, pivot, true)
+	_touch(cam, 1, spin, true)
+	var pivot_ground := cam.screen_to_ground(pivot)
+	for k in range(1, 11):
+		var next := pivot + Vector2(250, 0).rotated(k * 0.1)
+		_drag(cam, 1, spin, next)
+		spin = next
+	_touch(cam, 1, spin, false)
+	_touch(cam, 0, pivot, false)
+	check(absf(angle_difference(deg_to_rad(cam.yaw), deg_to_rad(yaw_before))) > 0.5, "un dedo quieto y otro girando giran la cámara")
+	check(cam.screen_to_ground(pivot).distance_to(pivot_ground) < 0.05, "se gira alrededor del dedo quieto")
 	cam.free()
 
 

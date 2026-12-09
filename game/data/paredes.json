@@ -130,6 +130,22 @@
 			"ambiente": 3,
 			"luz": true,
 			"descripcion": "Un letrero rosa que anima el local."
+		},
+		{
+			"id": "estante_plantas",
+			"nombre": "Estante con plantas",
+			"categoria": "decoracion",
+			"precio": 55,
+			"ambiente": 2,
+			"descripcion": "Balda de madera con macetas y un tarro."
+		},
+		{
+			"id": "planta_colgante",
+			"nombre": "Plantas colgantes",
+			"categoria": "decoracion",
+			"precio": 45,
+			"ambiente": 2,
+			"descripcion": "Hiedra que cae por la pared."
 		}
 	]
 }

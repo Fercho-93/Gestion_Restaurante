@@ -4,6 +4,7 @@ extends Camera3D
 ## - Arrastrar con un dedo: el escenario se queda pegado al dedo.
 ## - Pellizcar con dos: zoom hacia el punto entre los dedos (y se puede mover a la vez).
 ## - Rueda del ratón: zoom hacia el puntero.
+## - Girar: un dedo quieto apoyado y el otro dando vueltas a su alrededor (o Q / E).
 
 const PITCH_DEG := -35.264
 const YAW_DEG := 45.0
@@ -23,6 +24,12 @@ var _touches := {}
 ## Dónde se apoyó el dedo (para no mover la cámara con el temblor de un toque).
 var _press_start := Vector2.ZERO
 var _panning := false
+## Giro de la cámara alrededor del local (grados).
+var yaw := YAW_DEG
+## Con dos dedos: dónde se apoyaron y qué gesto es ("", "girar" o "pellizcar").
+var _two_start := {}
+var _two_mode := ""
+var _anchor := -1
 
 
 func _ready() -> void:
@@ -30,7 +37,7 @@ func _ready() -> void:
 	size = 10.5
 	near = 0.1
 	far = 200.0
-	rotation_degrees = Vector3(PITCH_DEG, YAW_DEG, 0)
+	rotation_degrees = Vector3(PITCH_DEG, yaw, 0)
 	_apply()
 
 
@@ -87,8 +94,13 @@ func _unhandled_input(event: InputEvent) -> void:
 			if _touches.size() == 1:
 				_press_start = event.position
 				_panning = false
+			elif _touches.size() == 2:
+				_two_start = _touches.duplicate()
+				_two_mode = ""
 		else:
 			_touches.erase(event.index)
+			if _touches.size() < 2:
+				_two_mode = ""
 	elif event is InputEventScreenDrag:
 		var before: Dictionary = _touches.duplicate()
 		if not before.has(event.index):
@@ -107,6 +119,38 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif event.index in fingers.slice(0, 2):
 			var a: int = fingers[0]
 			var b: int = fingers[1]
+			if _two_mode == "" and _two_start.has(a) and _two_start.has(b):
+				# Girar: la distancia entre los dedos se mantiene y cambia el ángulo (un dedo quieto
+				# y el otro dando la vuelta). Pellizcar: cambia la distancia o se mueven juntos.
+				var gap0: Vector2 = _two_start[b] - _two_start[a]
+				var gap1: Vector2 = _touches[b] - _touches[a]
+				var stretch := absf(gap1.length() - gap0.length())
+				var arc := absf(gap0.angle_to(gap1)) * gap0.length()
+				var shift: float = ((_touches[a] + _touches[b]) / 2.0).distance_to((_two_start[a] + _two_start[b]) / 2.0)
+				var slop := tap_slop()
+				var moved_a: float = _touches[a].distance_to(_two_start[a])
+				var moved_b: float = _touches[b].distance_to(_two_start[b])
+				if arc >= slop and arc > stretch * 2.0 and minf(moved_a, moved_b) < maxf(moved_a, moved_b) * 0.5:
+					_two_mode = "girar"
+					_anchor = a if moved_a < moved_b else b
+				elif stretch >= slop or (shift >= slop and arc < shift):
+					_two_mode = "pellizcar"
+				# Lo movido mientras se decidía también cuenta.
+				if _two_mode != "":
+					before[a] = _two_start[a]
+					before[b] = _two_start[b]
+			if _two_mode == "girar":
+				var other: int = b if _anchor == a else a
+				var pivot: Vector2 = _touches[_anchor]
+				var from: Vector2 = before[other] - pivot
+				var turn: float = from.angle_to(_touches[other] - pivot)
+				rotate_around(pivot, rad_to_deg(turn))
+				_panning = true
+				get_viewport().set_input_as_handled()
+				return
+			if _two_mode == "":
+				get_viewport().set_input_as_handled()
+				return
 			var old_mid: Vector2 = (before[a] + before[b]) / 2.0
 			var new_mid: Vector2 = (_touches[a] + _touches[b]) / 2.0
 			var old_gap: float = before[a].distance_to(before[b])
@@ -115,6 +159,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			_panning = true
 			_move_keeping(old_mid, new_mid, new_size)
 		get_viewport().set_input_as_handled()
+	elif event is InputEventKey and event.pressed and not event.echo and event.keycode in [KEY_Q, KEY_E]:
+		rotate_around(get_viewport().get_visible_rect().size / 2.0, 45.0 if event.keycode == KEY_Q else -45.0)
 	elif event is InputEventMouseButton and event.pressed:
 		if event.button_index == MOUSE_BUTTON_WHEEL_UP:
 			_move_keeping(event.position, event.position, size / 1.1)
@@ -133,6 +179,23 @@ func _move_keeping(from_screen: Vector2, to_screen: Vector2, new_size: float) ->
 	target.x = clampf(target.x, bounds.position.x, bounds.end.x)
 	target.z = clampf(target.z, bounds.position.y, bounds.end.y)
 	_apply()
+
+
+## Gira la cámara `degrees` dejando quieto el punto del suelo bajo `pivot`.
+func rotate_around(pivot: Vector2, degrees: float) -> void:
+	var anchor := screen_to_ground(pivot)
+	yaw = fposmod(yaw + degrees, 360.0)
+	rotation_degrees = Vector3(PITCH_DEG, yaw, 0)
+	_apply()
+	target += anchor - screen_to_ground(pivot)
+	target.y = 0.0
+	_apply()
+
+
+## Hacia dónde está la cámara vista desde el local, en el suelo (x, z), normalizado.
+func view_side() -> Vector2:
+	var back := global_transform.basis.z
+	return Vector2(back.x, back.z).normalized()
 
 
 func _apply() -> void:
