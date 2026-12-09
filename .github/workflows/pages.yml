@@ -46,8 +46,12 @@ jobs:
       - name: Exportar a web
         run: |
           mkdir -p build/web
-          ./godot --headless --path game --export-release "Web" "$GITHUB_WORKSPACE/build/web/index.html"
-          test -f build/web/index.html
+          # Los archivos llevan el commit en el nombre: así el navegador (sobre todo el del
+          # móvil) nunca sirve el juego de una versión anterior desde su caché.
+          NAME="juego-${GITHUB_SHA::7}"
+          ./godot --headless --path game --export-release "Web" "$GITHUB_WORKSPACE/build/web/$NAME.html"
+          test -f build/web/$NAME.html
+          cp build/web/$NAME.html build/web/index.html
 
       - uses: actions/configure-pages@v5
 
