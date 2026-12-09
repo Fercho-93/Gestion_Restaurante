@@ -47,12 +47,42 @@ func _input(event: InputEvent) -> void:
 	if (event is InputEventScreenTouch and event.pressed) or (event is InputEventMouseButton and event.pressed):
 		_fullscreen_tried = true
 		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
+		# En pantalla completa, Android deja bloquear la orientación en horizontal.
+		get_tree().create_timer(0.4).timeout.connect(func():
+			JavaScriptBridge.eval("try { screen.orientation.lock('landscape').catch(function(){}); } catch (e) {}"))
 
 
 var _fullscreen_tried := false
+var _rotate_layer: CanvasLayer
+
+
+## Aviso a pantalla completa, en cualquier pantalla (portada incluida), mientras el móvil
+## esté en vertical: el juego solo se juega en horizontal.
+func _build_rotate_overlay() -> void:
+	_rotate_layer = CanvasLayer.new()
+	_rotate_layer.layer = 100
+	_rotate_layer.visible = false
+	add_child(_rotate_layer)
+	var panel := PanelContainer.new()
+	panel.set_anchors_preset(Control.PRESET_FULL_RECT)
+	panel.add_theme_stylebox_override("panel", UiStyle.box(UiStyle.CREAM, 0, 0))
+	_rotate_layer.add_child(panel)
+	var box := VBoxContainer.new()
+	box.alignment = BoxContainer.ALIGNMENT_CENTER
+	box.add_theme_constant_override("separation", 30)
+	panel.add_child(box)
+	var icon := UiStyle.icon_rect("rotate", UiStyle.YELLOW_DARK, 220)
+	icon.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	box.add_child(icon)
+	var text := UiStyle.label("Gira el móvil\npara jugar en horizontal", 72, UiStyle.NAVY, 900, true)
+	text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	text.custom_minimum_size = Vector2(900, 0)
+	text.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	box.add_child(text)
 
 
 func _ready() -> void:
+	_build_rotate_overlay()
 	# La estética del juego (fuente, botones, tarjetas) para todas las pantallas.
 	var theme := ThemeDB.get_project_theme()
 	if theme != null:
@@ -60,6 +90,8 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
+	var window := get_viewport().get_visible_rect().size
+	_rotate_layer.visible = window.x < window.y
 	if _sim == null:
 		return
 	var pending := clock.advance(delta)
