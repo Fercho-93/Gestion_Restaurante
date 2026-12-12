@@ -201,6 +201,13 @@ static func from_bytes(bytes: PackedByteArray) -> Dictionary:
 
 
 ## Lo que enseña el botón «Continuar» de la portada: {dia, hora, dinero}.
+## Nombre de la partida para la lista de guardados: el local y el barrio
+## («Local pequeño · Barrio alternativo»).
+static func game_name(sim: RestaurantSim) -> String:
+	var local_name: String = sim.property_local.get("nombre", "Restaurante")
+	return "%s · %s" % [local_name, sim.barrio.get("nombre", "")]
+
+
 static func summary(state: Dictionary) -> Dictionary:
 	var minutes := float(state.get("reloj", 0.0))
 	return {

@@ -136,10 +136,12 @@ func _build_panel() -> void:
 	_add(row, "Cumpleaños", func(): DebugActions.spawn_group(Game.sim, 4, "cumple"), "Llega un cumpleaños")
 	_add(row, "Inspección", func(): DebugActions.inspect_now(Game.sim), "Ha pasado un inspector")
 
-	row = _section(body, "Partida guardada")
-	_add(row, "Guardar ahora", func(): Game.save_game(), "Partida guardada")
-	_add(row, "Cargar la guardada", func(): _reload(), "", false)
-	_add(row, "Borrar la guardada", func(): Game.delete_saved_game(), "Partida guardada borrada (la de ahora sigue)", false)
+	row = _section(body, "Partidas guardadas")
+	_add(row, "Autoguardar ahora", func(): Game.save_game(), "Autoguardado hecho")
+	_add(row, "Guardado manual", func(): Game.save_manual(), "Guardado manual hecho")
+	_add(row, "Cargar la última", func(): _reload(), "", false)
+	_add(row, "Menú principal", func(): _to_menu(), "")
+	_add(row, "Borrar todas", func(): Game.delete_saved_game(), "Partidas guardadas borradas (la de ahora sigue)", false)
 
 	row = _section(body, "Situaciones preparadas (empiezan partida nueva)")
 	_add(row, "Restaurante montado", func(): _scenario("montado"), "", false)
@@ -178,6 +180,11 @@ func _reload() -> void:
 		return
 	_toggle_panel()
 	Game.load_saved_game()
+
+
+func _to_menu() -> void:
+	_toggle_panel()
+	Game.quit_to_menu()
 
 
 func _scenario(scenario: String) -> void:

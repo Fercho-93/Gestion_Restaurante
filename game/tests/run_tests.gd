@@ -58,6 +58,7 @@ func _initialize() -> void:
 	test_furniture_design()
 	test_debug_tools()
 	test_save_and_load()
+	test_save_library()
 	await test_camera_follows_fingers()
 	print("\n%d comprobaciones, %d fallos" % [_checks, _failures])
 	quit(1 if _failures > 0 else 0)
@@ -2409,3 +2410,81 @@ func test_save_and_load() -> void:
 	check(SaveGame.to_bytes(SaveGame.serialize(classic_again, classic_again.minutes)) == classic_text, "el restaurante de siempre también se guarda idéntico")
 	check(SaveGame.from_bytes("esto no es una partida".to_utf8_buffer()).is_empty(), "un archivo estropeado no se carga")
 	data.free()
+
+
+## Biblioteca de partidas: una carpeta por partida, autoguardado que se sobrescribe, los 3
+## últimos inicios de día, guardados manuales que no se pisan, listar y borrar.
+func test_save_library() -> void:
+	var data = load("res://simulation/game_data.gd").new()
+	data.load_all()
+	var root := "user://pruebas_biblioteca"
+	var lib := SaveLibrary.new(root)
+	lib.delete_all()
+	check(lib.games().is_empty() and lib.latest().is_empty(), "Biblioteca vacía al empezar")
+	var sim := RestaurantSim.new(data.sim_data("universitario"), 11 * 60 + 30, 5)
+	var state := SaveGame.serialize(sim, 11 * 60 + 30)
+	var at := func(day: int, hour: int) -> Dictionary:
+		var copy := state.duplicate(true)
+		copy["reloj"] = float((day - 1) * 1440 + hour * 60)
+		return copy
+
+	# Autoguardado: siempre el mismo archivo.
+	var auto1 := lib.write("a", "Partida A", SaveLibrary.TYPE_AUTO, at.call(1, 12))
+	var auto2 := lib.write("a", "Partida A", SaveLibrary.TYPE_AUTO, at.call(1, 15))
+	check(auto1 != "" and auto1 == auto2, "El autoguardado se sobrescribe en el mismo archivo")
+	check(lib.list_game("a").size() == 1, "Una partida con un solo autoguardado")
+	check(lib.read_meta(auto2)["hora"] == "15:00", "La cabecera dice la hora del último autoguardado")
+	check(lib.read_state(auto2)["reloj"] == float(15 * 60), "Se lee la partida del autoguardado")
+
+	# Inicios de día: quedan los 3 últimos.
+	for day in range(2, 7):
+		lib.write("a", "Partida A", SaveLibrary.TYPE_DAY, at.call(day, 0))
+	var days := lib.list_game("a").filter(func(m): return m["tipo"] == SaveLibrary.TYPE_DAY)
+	check(days.size() == SaveLibrary.DAY_SLOTS_KEPT, "Solo quedan %d inicios de día (hay %d)" % [SaveLibrary.DAY_SLOTS_KEPT, days.size()])
+	check(days.map(func(m): return m["dia"]) == [6, 5, 4], "Quedan los días más recientes")
+	check(SaveLibrary.kind_text(days[0]) == "Inicio del día 6", "Texto del guardado de inicio de día")
+
+	# Manuales: cada uno es un archivo nuevo.
+	var m1 := lib.write("a", "Partida A", SaveLibrary.TYPE_MANUAL, at.call(6, 13))
+	var m2 := lib.write("a", "Partida A", SaveLibrary.TYPE_MANUAL, at.call(6, 14))
+	check(m1 != "" and m2 != "" and m1 != m2, "Los guardados manuales no se pisan")
+	check(lib.list_game("a").size() == 1 + 3 + 2, "Autoguardado + 3 días + 2 manuales")
+	check(lib.list_game("a")[0]["ruta"] == m2, "El más reciente va primero")
+
+	# Otra partida: las partidas se listan aparte, la jugada más reciente primero.
+	lib.write("b", "Partida B", SaveLibrary.TYPE_AUTO, at.call(2, 20))
+	var games := lib.games()
+	check(games.size() == 2 and games[0]["partida"] == "b" and games[1]["partida"] == "a", "Dos partidas, la más reciente primero")
+	check(games[1]["nombre"] == "Partida A" and games[1]["guardados"].size() == 6, "Cada partida con sus guardados")
+	check(lib.latest()["partida"] == "b" and lib.latest()["dia"] == 2, "«Continuar» coge el guardado más reciente")
+	check(lib.list().size() == 7, "Todos los guardados")
+
+	# Borrar: un guardado, una partida entera.
+	lib.delete(m1)
+	check(lib.list_game("a").size() == 5 and not FileAccess.file_exists(m1), "Se borra un guardado")
+	lib.delete_game("b")
+	check(lib.games().size() == 1 and not DirAccess.dir_exists_absolute(root.path_join("b")), "Se borra una partida entera")
+	var last := lib.list_game("a")
+	for meta in last:
+		lib.delete(meta["ruta"])
+	check(lib.games().is_empty() and not DirAccess.dir_exists_absolute(root.path_join("a")), "Al borrar su último guardado, la partida desaparece")
+
+	# Archivos que no valen: se ignoran.
+	DirAccess.make_dir_recursive_absolute(root.path_join("c"))
+	var junk := FileAccess.open(root.path_join("c").path_join("auto.save"), FileAccess.WRITE)
+	junk.store_string("esto no es una partida")
+	junk.close()
+	check(lib.games().is_empty() and lib.read_state(root.path_join("c").path_join("auto.save")).is_empty(), "Un archivo roto no sale en la lista")
+
+	# El guardado lleva la partida entera: se carga igual que con SaveGame.
+	var path := lib.write("d", "Partida D", SaveLibrary.TYPE_AUTO, state)
+	var restored := SaveGame.restore(data.sim_data("universitario"), lib.read_state(path))
+	check(SaveGame.to_bytes(SaveGame.serialize(restored, 11 * 60 + 30)) == SaveGame.to_bytes(state), "Lo cargado de la biblioteca es la misma partida")
+
+	# Nombre de la partida y «hace cuánto».
+	check(SaveGame.game_name(sim) == "Restaurante · Barrio universitario", "Nombre de una partida sin local comprado: %s" % SaveGame.game_name(sim))
+	check(SaveLibrary.when_text(1000.0, 1030.0) == "ahora mismo", "Hace segundos")
+	check(SaveLibrary.when_text(1000.0, 1000.0 + 5 * 60) == "hace 5 min", "Hace minutos")
+	check(SaveLibrary.when_text(1000.0, 1000.0 + 3 * 3600) == "hace 3 h", "Hace horas")
+	lib.delete_all()
+	check(lib.list().is_empty(), "La biblioteca de prueba queda vacía")

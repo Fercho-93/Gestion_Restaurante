@@ -645,17 +645,29 @@ Hito 1 en curso:
   - pestañas Plantas y Servicio (bancos de espera, estación de camareros, aparador,
     papelera);
   - en Decorar: muestras de color, alcance visible y mapa de ambiente por mesa.
-- ✅ Guardar y cargar ([#3](https://github.com/Fercho-93/Gastropolis/issues/3)): la partida
-  se guarda sola cada hora de juego, al cerrar el día, tras obras y compras, y al salir de la
-  app o cambiar de pestaña. La portada ofrece «Continuar» (día, hora, barrio y dinero) y pide
-  confirmación antes de empezar otra. Se guarda todo lo que dura (local y obras, dinero e
-  historial, personal, carta, despensa, horario, permisos, vecinos con su memoria); los
-  clientes que estaban en la sala no: al cargar se sigue a la misma hora con la sala vacía.
+- ✅ Intro, menú principal y partidas guardadas ([#3](https://github.com/Fercho-93/Gastropolis/issues/3)):
+  - al abrir, intro con el logotipo de **Gastrópolis** (un toque la salta) y menú principal:
+    **Continuar** (el guardado más reciente, con restaurante, día, hora y dinero), **Nueva
+    partida** (elegir barrio y local) y **Cargar partida** (todas las partidas guardadas);
+  - cada partida (restaurante) tiene sus guardados: **autoguardado** (uno, se sobrescribe:
+    cada hora de juego, tras obras y compras, al salir de la app, al cargar otra y al volver
+    al menú), **inicio del día** (al cerrar cada día; quedan los 3 últimos, para volver atrás
+    si una decisión sale mal) y **manuales** (desde el menú ☰ de la partida; no se pisan
+    nunca, se borran a mano);
+  - «Cargar partida» lista los restaurantes y, de cada uno, sus guardados con el día y la
+    hora de juego, el dinero y cuándo se guardaron; se puede cargar o borrar (con segundo
+    toque) un guardado o la partida entera;
+  - menú ☰ dentro de la partida (para el tiempo): seguir jugando, guardar, cargar partida y
+    salir al menú principal;
+  - se guarda todo lo que dura (local y obras, dinero e historial, personal, carta, despensa,
+    horario, permisos, vecinos con su memoria); los clientes que estaban en la sala no: al
+    cargar se sigue a la misma hora con la sala vacía. La partida única de la versión
+    anterior pasa sola a la lista.
 - Siguiente: fases 4-7 del mobiliario (cocina por niveles, luz/ruido/temperatura,
   mantenimiento, terraza) y la gestión.
 
 ## 11. Pendiente de decidir
 
 - Monetización (más adelante).
-- Nombre del personaje gestor (el juego se llama **Gastropolis**).
+- Nombre del personaje gestor (el juego se llama **Gastrópolis**).
 - Moneda y país de ambientación (¿euros/España por defecto?).
