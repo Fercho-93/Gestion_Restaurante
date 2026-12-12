@@ -1,0 +1,171 @@
+extends Node
+## Autoload "DebugTools": la versión del juego en una esquina y, en las versiones de prueba
+## (y en Godot), el menú de pruebas para llegar enseguida a la situación que se quiere
+## probar: adelantar el tiempo, dinero, clientes, inspecciones y partidas preparadas.
+## En la versión estable (la web principal) solo se ve la versión, sin el menú.
+
+const PANEL_WIDTH := 640.0
+
+var _layer: CanvasLayer
+var _version: Label
+var _toggle: Button
+var _panel: PanelContainer
+var _stats: Label
+var _status: Label
+## Botones que necesitan una partida en marcha (en la portada se desactivan).
+var _needs_game: Array[Button] = []
+
+
+func _ready() -> void:
+	_layer = CanvasLayer.new()
+	# Por encima del juego y de la interfaz, por debajo del aviso de girar el móvil.
+	_layer.layer = 90
+	add_child(_layer)
+	_build_version_label()
+	if not BuildInfo.is_stable():
+		_build_toggle()
+		_build_panel()
+
+
+func _process(_delta: float) -> void:
+	if _panel == null or not _panel.visible:
+		return
+	var playing := Game.has_game()
+	for b in _needs_game:
+		b.disabled = not playing
+	if playing:
+		var lines := ["%s · velocidad x%d" % [Game.clock.get_time_text(), Game.clock.speed]]
+		lines.append_array(DebugActions.stats(Game.sim))
+		_stats.text = "\n".join(lines)
+	else:
+		_stats.text = "Sin partida en marcha: elige una situación preparada o empieza desde la portada."
+
+
+# --- Versión ---------------------------------------------------------------------------
+
+func _build_version_label() -> void:
+	_version = UiStyle.label(BuildInfo.short_text(), 17, Color.WHITE, 700)
+	_version.add_theme_stylebox_override("normal", UiStyle.box(Color(0.14, 0.2, 0.3, 0.55), 10, 6))
+	_version.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_version.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT, Control.PRESET_MODE_MINSIZE, 6)
+	_version.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_layer.add_child(_version)
+
+
+# --- Menú de pruebas -------------------------------------------------------------------
+
+func _build_toggle() -> void:
+	# Pequeño, pegado al borde izquierdo a media altura: ahí no hay botones del juego.
+	_toggle = Button.new()
+	_toggle.text = "Pruebas"
+	_toggle.focus_mode = Control.FOCUS_NONE
+	_toggle.add_theme_font_override("font", UiStyle.font(800))
+	_toggle.add_theme_font_size_override("font_size", 24)
+	for state in ["normal", "hover", "pressed"]:
+		_toggle.add_theme_stylebox_override(state, UiStyle.box(Color(0.14, 0.2, 0.3, 0.75), 12, 14))
+	for state in ["font_color", "font_hover_color", "font_pressed_color"]:
+		_toggle.add_theme_color_override(state, Color.WHITE)
+	_toggle.pressed.connect(_toggle_panel)
+	_toggle.set_anchors_and_offsets_preset(Control.PRESET_CENTER_LEFT, Control.PRESET_MODE_MINSIZE, 0)
+	_layer.add_child(_toggle)
+
+
+func _toggle_panel() -> void:
+	_panel.visible = not _panel.visible
+	_toggle.visible = not _panel.visible
+	_status.text = ""
+
+
+func _build_panel() -> void:
+	_panel = PanelContainer.new()
+	_panel.visible = false
+	_panel.add_theme_stylebox_override("panel", UiStyle.box(UiStyle.PAPER, 0, 20, true))
+	_panel.anchor_bottom = 1.0
+	_panel.offset_right = PANEL_WIDTH
+	_layer.add_child(_panel)
+
+	var outer := VBoxContainer.new()
+	outer.add_theme_constant_override("separation", 10)
+	_panel.add_child(outer)
+
+	var header := HBoxContainer.new()
+	var title := UiStyle.label("Menú de pruebas", 32, UiStyle.NAVY, 900)
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	header.add_child(title)
+	header.add_child(UiStyle.button("Cerrar", "blanco", _toggle_panel, Vector2(130, 52), 20))
+	outer.add_child(header)
+	outer.add_child(UiStyle.label(BuildInfo.short_text(), 17, UiStyle.MUTED, 700, true))
+
+	_stats = UiStyle.label("", 18, UiStyle.INK, 700, true)
+	_stats.add_theme_stylebox_override("normal", UiStyle.box(UiStyle.SOFT, 12, 12))
+	outer.add_child(_stats)
+	_status = UiStyle.label("", 18, UiStyle.BLUE_DARK, 800, true)
+	outer.add_child(_status)
+
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	outer.add_child(scroll)
+	var body := VBoxContainer.new()
+	body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	body.add_theme_constant_override("separation", 8)
+	scroll.add_child(body)
+
+	var row := _section(body, "Tiempo")
+	_add(row, "x8", func(): Game.clock.set_speed(8), "Velocidad x8")
+	_add(row, "x16", func(): Game.clock.set_speed(16), "Velocidad x16")
+	_add(row, "+1 hora", func(): Game.fast_forward(60), "Una hora más tarde")
+	_add(row, "+3 horas", func(): Game.fast_forward(180), "Tres horas más tarde")
+	_add(row, "Ir a la comida", func(): Game.fast_forward_to(14.5), "Son las 14:30")
+	_add(row, "Ir a la cena", func(): Game.fast_forward_to(21.5), "Son las 21:30")
+	_add(row, "Día siguiente", func(): Game.fast_forward_to(11.5), "Día siguiente, 11:30")
+
+	row = _section(body, "Dinero y estado")
+	_add(row, "+1.000 €", func(): DebugActions.add_money(Game.sim, 1000), "1.000 € más en caja")
+	_add(row, "+10.000 €", func(): DebugActions.add_money(Game.sim, 10000), "10.000 € más en caja")
+	_add(row, "Caja a 100 €", func(): DebugActions.set_money(Game.sim, 100), "Caja a 100 €")
+	_add(row, "Reputación máx.", func(): DebugActions.set_reputation(Game.sim, 1.0), "Reputación al máximo")
+	_add(row, "Reputación mín.", func(): DebugActions.set_reputation(Game.sim, 0.0), "Reputación al mínimo")
+	_add(row, "Gestor descansado", func(): DebugActions.rest_manager(Game.sim), "Energía del gestor al 100 %")
+	_add(row, "Llenar despensa", func(): DebugActions.fill_pantry(Game.sim), "Despensa llena para la carta")
+
+	row = _section(body, "Clientes y sucesos")
+	_add(row, "Grupo de 2", func(): DebugActions.spawn_group(Game.sim, 2), "Llega un grupo de 2")
+	_add(row, "Grupo de 4", func(): DebugActions.spawn_group(Game.sim, 4), "Llega un grupo de 4")
+	_add(row, "Crítico", func(): DebugActions.spawn_group(Game.sim, 1, "critico"), "Llega un crítico de incógnito")
+	_add(row, "Cumpleaños", func(): DebugActions.spawn_group(Game.sim, 4, "cumple"), "Llega un cumpleaños")
+	_add(row, "Inspección", func(): DebugActions.inspect_now(Game.sim), "Ha pasado un inspector")
+
+	row = _section(body, "Situaciones preparadas (empiezan partida nueva)")
+	_add(row, "Restaurante montado", func(): _scenario("montado"), "", false)
+	_add(row, "Local vacío", func(): _scenario("vacio"), "", false)
+	_add(row, "Hora punta: comida", func(): _scenario("comida"), "", false)
+	_add(row, "Hora punta: cena", func(): _scenario("cena"), "", false)
+	_add(row, "Al borde de la quiebra", func(): _scenario("quiebra"), "", false)
+
+
+func _section(parent: Control, title: String) -> HFlowContainer:
+	var l := UiStyle.label(title, 22, UiStyle.NAVY, 900)
+	parent.add_child(l)
+	var flow := HFlowContainer.new()
+	flow.add_theme_constant_override("h_separation", 8)
+	flow.add_theme_constant_override("v_separation", 8)
+	parent.add_child(flow)
+	return flow
+
+
+## Un botón del menú. done: lo que se cuenta al pulsarlo.
+func _add(parent: Control, text: String, action: Callable, done: String, needs_game := true) -> void:
+	var b := UiStyle.button(text, "blanco", func():
+		if needs_game and not Game.has_game():
+			return
+		action.call()
+		_status.text = done, Vector2(0, 54), 20)
+	parent.add_child(b)
+	if needs_game:
+		_needs_game.append(b)
+
+
+func _scenario(scenario: String) -> void:
+	_toggle_panel()
+	Game.start_scenario(scenario)

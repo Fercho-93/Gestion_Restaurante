@@ -10,6 +10,8 @@ signal speed_changed(speed: int)
 
 ## Velocidades disponibles (0 = pausa).
 const SPEEDS: Array[int] = [0, 1, 2, 4]
+## Velocidades extra que solo ofrece el menú de pruebas.
+const TEST_SPEEDS: Array[int] = [8, 16]
 ## Minutos de juego por segundo real a velocidad x1.
 const MINUTES_PER_SECOND := 1.0
 const MINUTES_PER_DAY := 24 * 60
@@ -28,20 +30,26 @@ func _init(start_day: int = 1, start_hour: int = 10, start_minute: int = 0) -> v
 func advance(real_seconds: float) -> float:
 	if speed == 0:
 		return 0.0
-	var before := int(total_minutes)
 	var advanced := real_seconds * MINUTES_PER_SECOND * speed
-	total_minutes += advanced
+	skip(advanced)
+	return advanced
+
+
+## Adelanta el reloj unos minutos de juego, haya pausa o no (menú de pruebas), con las
+## mismas señales que al avanzar normalmente.
+func skip(game_minutes: float) -> void:
+	var before := int(total_minutes)
+	total_minutes += game_minutes
 	for m in range(before + 1, int(total_minutes) + 1):
 		minute_passed.emit(m)
 		if m % 60 == 0:
 			hour_changed.emit(_day_of(m), (m % MINUTES_PER_DAY) / 60)
 		if m % MINUTES_PER_DAY == 0:
 			day_changed.emit(_day_of(m))
-	return advanced
 
 
 func set_speed(new_speed: int) -> void:
-	assert(new_speed in SPEEDS, "Velocidad no válida: %d" % new_speed)
+	assert(new_speed in SPEEDS or new_speed in TEST_SPEEDS, "Velocidad no válida: %d" % new_speed)
 	if new_speed == speed:
 		return
 	if new_speed == 0:

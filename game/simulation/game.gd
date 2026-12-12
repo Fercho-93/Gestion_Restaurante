@@ -43,6 +43,52 @@ func start(barrio_id: String, local_id: String = "") -> void:
 	get_tree().change_scene_to_file(MAIN_SCENE)
 
 
+## ¿Hay una partida en marcha?
+func has_game() -> bool:
+	return _sim != null
+
+
+## Menú de pruebas: adelanta la partida unos minutos de juego de golpe, simulándolos
+## igual que si pasaran a velocidad normal (mismos pasos, mismas señales).
+func fast_forward(game_minutes: float) -> void:
+	if _sim == null:
+		return
+	var pending := game_minutes
+	while pending > 0.0:
+		var step := minf(pending, MAX_STEP)
+		clock.skip(step)
+		_sim.update(step)
+		pending -= step
+
+
+## Menú de pruebas: adelanta hasta la próxima vez que el reloj marque esa hora (0-24, con
+## decimales: 13.25 = 13:15).
+func fast_forward_to(hour: float) -> void:
+	var now := fposmod(clock.total_minutes, SimClock.MINUTES_PER_DAY)
+	var target := hour * 60.0
+	var wait := fposmod(target - now, SimClock.MINUTES_PER_DAY)
+	fast_forward(wait if wait > 0.0 else float(SimClock.MINUTES_PER_DAY))
+
+
+## Menú de pruebas: empieza una partida preparada para probar algo concreto.
+## "montado": restaurante ya montado, con personal y carta (el de siempre, sin comprar local);
+## "vacio": local recién comprado, para construir; "comida" y "cena": el montado, ya en hora
+## punta; "quiebra": el montado, casi sin dinero.
+func start_scenario(scenario: String) -> void:
+	var barrio_id: String = _sim.barrio.get("id", DEFAULT_BARRIO) if _sim != null else DEFAULT_BARRIO
+	if scenario == "vacio":
+		start(barrio_id, GameData.locales.keys()[0])
+		return
+	start(barrio_id)
+	match scenario:
+		"comida":
+			fast_forward_to(14.5)
+		"cena":
+			fast_forward_to(21.5)
+		"quiebra":
+			DebugActions.set_money(_sim, 150.0)
+
+
 ## En el navegador, el primer toque pone el juego a pantalla completa (el navegador solo
 ## lo permite como respuesta a un toque). Si instalas la web como app, ya va a pantalla
 ## completa y esto no hace nada.

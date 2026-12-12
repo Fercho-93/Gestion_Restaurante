@@ -281,6 +281,10 @@ func _ready() -> void:
 	column.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	margin.add_child(column)
 
+	var brand := UiStyle.label("GASTROPOLIS", 26, UiStyle.BLUE_DARK, 900)
+	brand.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	brand.add_theme_constant_override("outline_size", 0)
+	column.add_child(brand)
 	add_title(column, "Elige tu barrio",
 			"Cada barrio atrae un tipo de clientela, tiene un precio de local distinto y un nivel de competencia diferente.")
 	var gap := Control.new()
