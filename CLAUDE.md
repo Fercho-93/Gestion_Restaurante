@@ -71,7 +71,7 @@ Claude propone; el dueño decide. Si una petición choca con el diseño ya acord
 - **Menú de pruebas** (`game/debug/debug_tools.gd`, autoload `DebugTools`): botón
   **Pruebas** en el borde izquierdo, en todas las versiones salvo la estable. Adelantar el
   tiempo, velocidades x8/x16, dinero, reputación, clientes, críticos, cumpleaños,
-  inspecciones y **situaciones preparadas** (restaurante montado, local vacío, hora punta de
+  inspecciones, guardar/cargar/borrar la partida y **situaciones preparadas** (restaurante montado, local vacío, hora punta de
   comida y cena, al borde de la quiebra). La lógica está en
   `game/simulation/debug_actions.gd` (probada en `game/tests`) y en `Game.fast_forward` /
   `Game.start_scenario`.
@@ -121,6 +121,7 @@ docs/
 | Economía y finanzas | `simulation/restaurant_sim.gd`, `ui/day_report.gd` | `restaurant_start.json`, `locales.json` | GDD 5.9 |
 | Construcción y mobiliario | `simulation/restaurant_layout.gd`, `local_expansion.gd`, `scenes/build/`, `ui/build_panel.gd` | `muebles.json`, `colecciones.json`, `habitaciones.json`, `suelos.json`, `paredes.json` | GDD 5.3, MOBILIARIO.md |
 | Barrio | `simulation/population.gd`, `restaurant_sim.gd` | `barrios.json` | GDD 5.1 |
+| Guardar y cargar | `simulation/save_game.gd` (qué se guarda), `simulation/game.gd` (cuándo y dónde: `user://partida.save`) | — | GDD 10 |
 | Gestor (avatar) | `simulation/manager.gd`, `mover.gd` | — | GDD 2, 5.4.1 |
 | Gráficos y cámara | `scenes/world3d/`, `scenes/characters/` | — | GDD 6 |
 | Interfaz | `ui/` | `ui/theme/` | GDD 7 |
@@ -141,6 +142,10 @@ docs/
 5. **Pensado para el móvil.** Pantalla horizontal, controles táctiles (un dedo, pellizco,
    dos dedos para girar), rendimiento de navegador móvil (*GL Compatibility*, poca
    geometría).
+
+**Partidas guardadas:** si se añade estado que dura (un sistema nuevo, un dato del jugador),
+se añade también a `SaveGame.serialize`/`restore` y a `test_save_and_load`. Si cambia el
+formato, se sube `SaveGame.VERSION` y se adaptan las partidas antiguas al cargarlas.
 
 ## Estilo de código
 

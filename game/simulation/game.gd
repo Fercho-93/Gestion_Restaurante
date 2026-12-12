@@ -9,6 +9,10 @@ const MAIN_SCENE := "res://scenes/main/main.tscn"
 const LOCAL_SCENE := "res://scenes/start/local_select.tscn"
 ## Barrio si se abre el restaurante directamente sin pasar por la pantalla de inicio.
 const DEFAULT_BARRIO := "alternativo"
+## Partida guardada (en la web, user:// vive en el almacenamiento del navegador).
+const SAVE_PATH := "user://partida.save"
+## Tiempo real mínimo entre dos guardados seguidos por cambios (obras, compras...).
+const SAVE_COOLDOWN := 2.0
 
 var clock := SimClock.new(1, 11, 30)
 var sim: RestaurantSim:
@@ -21,6 +25,11 @@ var _sim: RestaurantSim
 var pending_barrio := ""
 ## Al rehacer la escena tras una obra: volver al modo construcción en esta pestaña.
 var resume_build: Dictionary = {}
+## Guardado automático: hora de juego del último guardado, si hay cambios por guardar y
+## cuándo (en tiempo real) se guardó por última vez.
+var _saved_hour := -1
+var _save_pending := false
+var _last_save_time := -1000.0
 
 
 ## Paso 1: se elige barrio y se pasa a elegir el local.
@@ -40,7 +49,90 @@ func start(barrio_id: String, local_id: String = "") -> void:
 	if _sim.staff.is_empty():
 		# Sin personal, el gestor empieza encargándose de todo (puede dejarlo cuando quiera).
 		_sim.set_manager_covering("todo")
+	_open_game()
+
+
+## Abre el restaurante con la partida en marcha y empieza a guardarla sola.
+func _open_game() -> void:
+	_watch_for_saving()
+	save_game()
 	get_tree().change_scene_to_file(MAIN_SCENE)
+
+
+# --- Guardar y cargar ---------------------------------------------------------------------
+
+## Guarda la partida en marcha. Se llama sola: cada hora de juego, al cerrar el día, tras
+## obras y compras, y al salir de la app o cambiar de pestaña.
+func save_game() -> bool:
+	if _sim == null:
+		return false
+	var file := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
+	if file == null:
+		push_warning("No se pudo guardar la partida: %s" % error_string(FileAccess.get_open_error()))
+		return false
+	file.store_buffer(SaveGame.to_bytes(SaveGame.serialize(_sim, clock.total_minutes)))
+	file.close()
+	_saved_hour = int(clock.total_minutes) / 60
+	_save_pending = false
+	_last_save_time = Time.get_ticks_msec() / 1000.0
+	return true
+
+
+func has_saved_game() -> bool:
+	return not _read_save().is_empty()
+
+
+## Para el botón «Continuar» de la portada: {dia, hora, dinero, barrio} o {} si no hay.
+func saved_summary() -> Dictionary:
+	var state := _read_save()
+	return SaveGame.summary(state) if not state.is_empty() else {}
+
+
+## Sigue la partida guardada desde donde se dejó.
+func load_saved_game() -> bool:
+	var state := _read_save()
+	if state.is_empty():
+		return false
+	clock = SimClock.new(1, 0, 0)
+	clock.total_minutes = float(state["reloj"])
+	_sim = SaveGame.restore(GameData.sim_data(state["barrio"], state["local"]), state)
+	if _sim.layout.open_plan and _sim.layout.rooms.is_empty():
+		resume_build = { "tab": "habitaciones", "message": "Tu local está vacío. Elige una habitación y arrástrala por el suelo: salen el suelo y las paredes. Los muebles, luego en Decorar." }
+	_open_game()
+	return true
+
+
+func delete_saved_game() -> void:
+	if FileAccess.file_exists(SAVE_PATH):
+		DirAccess.remove_absolute(SAVE_PATH)
+
+
+func _read_save() -> Dictionary:
+	if not FileAccess.file_exists(SAVE_PATH):
+		return {}
+	return SaveGame.from_bytes(FileAccess.get_file_as_bytes(SAVE_PATH))
+
+
+## Cambios que no esperan a la siguiente hora: obras, muebles, el cierre del día.
+func _watch_for_saving() -> void:
+	var soon := func(_a = null): _save_pending = true
+	for signal_name in ["layout_changed", "rooms_changed", "finishes_changed", "local_resized", "day_closed"]:
+		_sim.connect(signal_name, soon)
+
+
+func _notification(what: int) -> void:
+	# Al salir de la app, cambiar de pestaña o cerrar: guardar ya.
+	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_WM_CLOSE_REQUEST]:
+		save_game()
+
+
+func _autosave() -> void:
+	if _sim == null:
+		return
+	var hour := int(clock.total_minutes) / 60
+	var now := Time.get_ticks_msec() / 1000.0
+	if hour != _saved_hour or (_save_pending and now - _last_save_time >= SAVE_COOLDOWN):
+		save_game()
 
 
 ## ¿Hay una partida en marcha?
@@ -150,3 +242,4 @@ func _process(delta: float) -> void:
 		var step := minf(pending, MAX_STEP)
 		_sim.update(step)
 		pending -= step
+	_autosave()

@@ -645,6 +645,12 @@ Hito 1 en curso:
   - pestañas Plantas y Servicio (bancos de espera, estación de camareros, aparador,
     papelera);
   - en Decorar: muestras de color, alcance visible y mapa de ambiente por mesa.
+- ✅ Guardar y cargar ([#3](https://github.com/Fercho-93/Gastropolis/issues/3)): la partida
+  se guarda sola cada hora de juego, al cerrar el día, tras obras y compras, y al salir de la
+  app o cambiar de pestaña. La portada ofrece «Continuar» (día, hora, barrio y dinero) y pide
+  confirmación antes de empezar otra. Se guarda todo lo que dura (local y obras, dinero e
+  historial, personal, carta, despensa, horario, permisos, vecinos con su memoria); los
+  clientes que estaban en la sala no: al cargar se sigue a la misma hora con la sala vacía.
 - Siguiente: fases 4-7 del mobiliario (cocina por niveles, luz/ruido/temperatura,
   mantenimiento, terraza) y la gestión.
 

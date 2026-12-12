@@ -39,7 +39,8 @@ En el móvil, gíralo en horizontal.
 2. En el gestor de proyectos: **Importar** → selecciona `game/project.godot`.
 3. Pulsa **F5** para jugar.
 
-Al empezar se elige el barrio (universitario, acomodado, alternativo u oficinas): cada
+La partida se guarda sola; al volver, **Continuar** en la portada la retoma donde se dejó
+(con la sala vacía). Al empezar se elige el barrio (universitario, acomodado, alternativo u oficinas): cada
 uno tiene su gente, sus precios, su alquiler y sus horas fuertes.
 
 Botón **Construir** (arriba): con el tiempo parado se compran, colocan, giran, mueven y

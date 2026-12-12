@@ -57,6 +57,7 @@ func _initialize() -> void:
 	test_open_plan()
 	test_furniture_design()
 	test_debug_tools()
+	test_save_and_load()
 	await test_camera_follows_fingers()
 	print("\n%d comprobaciones, %d fallos" % [_checks, _failures])
 	quit(1 if _failures > 0 else 0)
@@ -2342,3 +2343,69 @@ func test_debug_tools() -> void:
 	for i in 240:
 		sim.update(0.25)
 	check(DebugActions.stats(sim).size() == 4, "datos por dentro para el panel")
+
+
+## Guardar y cargar: lo guardado vuelve idéntico y la partida sigue funcionando.
+func test_save_and_load() -> void:
+	var data = load("res://simulation/game_data.gd").new()
+	data.load_all()
+	var local_id: String = data.locales.keys()[0]
+	var sim := RestaurantSim.new(data.sim_data("alternativo", local_id), 9 * 60, 21)
+	fit_out(sim)
+	# Una partida con historia: obras de ampliación, personal, carta, horario y días jugados.
+	sim.free_build = true
+	var tables := 0
+	for y in range(1, sim.layout.size.y - 1):
+		for x in range(1, sim.layout.size.x - 5):
+			if tables < 4 and sim.buy_furniture("mesa_4", Vector2i(x, y), 0) == "":
+				tables += 1
+	sim.free_build = false
+	sim.license = { "estado": "aprobada" }
+	var expanded := sim.expand_local(1, 0)
+	check(expanded == "", "se amplía el local antes de guardar (%s)" % expanded)
+	check(sim.hire(0) == "", "se contrata a alguien")
+	var dish := "ensalada_mixta"
+	for recipe_id in [dish, "tortilla_patatas"]:
+		sim.add_dish(recipe_id)
+	sim.set_dish_price(dish, 13.5)
+	sim.automatic_orders = true
+	sim.set_manager_covering("todo")
+	DebugActions.fill_pantry(sim)
+	sim.set_schedule_day(6, false, 12, 23)
+	sim.reputation = 0.63
+	while sim.minutes < 2 * RestaurantSim.MINUTES_PER_DAY + 14 * 60:
+		sim.update(0.25)
+	var remembered := sim.population.neighbors.filter(func(n: Neighbor): return n.visits > 0).size()
+	check(remembered > 0, "hay vecinos que ya han venido y lo recuerdan")
+
+	var state := SaveGame.serialize(sim, sim.minutes)
+	var text := SaveGame.to_bytes(state)
+	var loaded := SaveGame.from_bytes(text)
+	check(not loaded.is_empty(), "el texto guardado se vuelve a leer")
+	var again := SaveGame.restore(data.sim_data("alternativo", local_id), loaded)
+	check(SaveGame.to_bytes(SaveGame.serialize(again, again.minutes)) == text, "al cargar, la partida es idéntica a la guardada")
+	check(again.layout.size == sim.layout.size and again.layout.furniture.size() == sim.layout.furniture.size(), "el local ampliado y sus muebles")
+	check(again.staff.size() == sim.staff.size() and again.menu[dish] == 13.5, "personal y carta")
+	check(not again.schedule.is_open(6), "el horario de la semana")
+	check(again.population.neighbors.filter(func(n: Neighbor): return n.visits > 0).size() == remembered, "los vecinos recuerdan sus visitas")
+	check(again.groups.is_empty(), "la sala se carga vacía")
+	var summary := SaveGame.summary(loaded)
+	check(summary["dia"] == 3 and summary["hora"] == "14:00" and summary["barrio"] == "alternativo", "resumen para «Continuar»")
+
+	# La partida cargada sigue: cierra el día y atiende gente.
+	var reports: Array[Dictionary] = []
+	again.day_closed.connect(func(r: Dictionary): reports.append(r))
+	while again.minutes < 3 * RestaurantSim.MINUTES_PER_DAY + 3 * 60:
+		again.update(0.25)
+	check(reports.size() == 1 and int(reports[0]["grupos_servidos"]) > 0, "la partida cargada sigue jugándose (%s)" % str(reports.map(func(r): return [r["grupos_servidos"], r["motivos_perdida"]])))
+	print("Partida guardada: %d bytes" % text.size())
+
+	# Restaurante de siempre (sin local comprado) en otro barrio.
+	var classic := RestaurantSim.new(data.sim_data("universitario"), 11 * 60 + 30, 4)
+	for i in 600:
+		classic.update(0.25)
+	var classic_text := SaveGame.to_bytes(SaveGame.serialize(classic, classic.minutes))
+	var classic_again := SaveGame.restore(data.sim_data("universitario"), SaveGame.from_bytes(classic_text))
+	check(SaveGame.to_bytes(SaveGame.serialize(classic_again, classic_again.minutes)) == classic_text, "el restaurante de siempre también se guarda idéntico")
+	check(SaveGame.from_bytes("esto no es una partida".to_utf8_buffer()).is_empty(), "un archivo estropeado no se carga")
+	data.free()

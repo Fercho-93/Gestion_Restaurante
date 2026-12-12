@@ -45,6 +45,8 @@ var _selected := -1
 var _grid: GridContainer
 var _tip: Label
 var _choose: Button
+## Hay partida guardada y ya se ha avisado de que empezar otra la sustituye.
+var _confirm_new := false
 
 
 # --- Piezas dibujadas a mano -------------------------------------------------------------
@@ -287,6 +289,8 @@ func _ready() -> void:
 	column.add_child(brand)
 	add_title(column, "Elige tu barrio",
 			"Cada barrio atrae un tipo de clientela, tiene un precio de local distinto y un nivel de competencia diferente.")
+	if Game.has_saved_game():
+		column.add_child(_continue_banner(Game.saved_summary()))
 	var gap := Control.new()
 	gap.custom_minimum_size = Vector2(0, 18)
 	column.add_child(gap)
@@ -367,6 +371,9 @@ func _select(i: int) -> void:
 		_cards[_selected].set_selected(false)
 	_selected = i
 	_cards[i].set_selected(true)
+	_confirm_new = false
+	if _choose != null:
+		_choose.text = "Elegir barrio"
 	var b: Dictionary = GameData.barrios[_ids[i]]
 	_tip.text = "%s: %s" % [b["nombre"], b["consejo"]]
 	var rival_names: PackedStringArray = []
@@ -377,8 +384,41 @@ func _select(i: int) -> void:
 
 
 func _confirm() -> void:
-	if _selected >= 0:
-		Game.choose_barrio(_ids[_selected])
+	if _selected < 0:
+		return
+	if Game.has_saved_game() and not _confirm_new:
+		# Empezar de nuevo sustituye a la partida guardada: se pide confirmación.
+		_confirm_new = true
+		_choose.text = "Sí, empezar otra"
+		_tip.text = "Empezar una partida nueva sustituye a la que tienes guardada. Pulsa otra vez para confirmar, o «Continuar» arriba para seguir con la tuya."
+		return
+	Game.choose_barrio(_ids[_selected])
+
+
+## «Tienes una partida en marcha · Día 3 · 14:20 · Barrio alternativo · 23.400 €  [Continuar]».
+func _continue_banner(summary: Dictionary) -> Control:
+	var panel := PanelContainer.new()
+	panel.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	panel.add_theme_stylebox_override("panel", UiStyle.box(Color(1, 1, 1, 0.96), 24, 14, true, UiStyle.BLUE, 3))
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 18)
+	panel.add_child(row)
+	row.add_child(UiStyle.icon_badge("calendar", UiStyle.BLUE_SOFT, UiStyle.BLUE_DARK, 52))
+	var texts := VBoxContainer.new()
+	texts.add_theme_constant_override("separation", -2)
+	texts.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	texts.add_child(UiStyle.label("Tienes una partida en marcha", 26, INK, 900))
+	var barrio: String = GameData.barrios.get(summary["barrio"], {}).get("nombre", "")
+	var details := ["Día %d · %s" % [summary["dia"], summary["hora"]], "%s €" % HUD.format_money(summary["dinero"])]
+	if barrio != "":
+		details.insert(1, barrio)
+	texts.add_child(UiStyle.label(" · ".join(details), 21, SOFT_INK, 700))
+	row.add_child(texts)
+	var go := UiStyle.button("Continuar", "azul", func(): Game.load_saved_game(), Vector2(250, 68), 28, "chevron_right")
+	go.icon_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	go.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(go)
+	return panel
 
 
 func _unhandled_input(event: InputEvent) -> void:
