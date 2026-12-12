@@ -8,7 +8,7 @@ BODY="$MARK
 ### 🎮 Versión de prueba
 **[Abrir en el móvil]($URL)** · commit \`$SHORT\`
 
-Tarda un minuto en estar disponible tras cada subida. En el juego, la esquina de abajo a la izquierda dice qué versión estás viendo (debe acabar en \`$SHORT\`), y el botón **Pruebas** del borde izquierdo abre el menú de pruebas.
+Tarda un minuto en estar disponible tras cada subida. En el juego, la esquina de abajo a la izquierda dice qué versión estás viendo (debe incluir \`$SHORT\`), y el botón **Pruebas** del borde izquierdo abre el menú de pruebas.
 
 Todas las versiones de prueba: [lista](${URL%/*/}/)"
 
