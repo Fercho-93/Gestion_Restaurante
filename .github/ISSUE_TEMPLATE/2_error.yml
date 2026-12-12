@@ -1,0 +1,37 @@
+name: Error
+description: Algo que no funciona como debería.
+title: "[Error] "
+labels: ["tipo: error"]
+body:
+  - type: textarea
+    id: que
+    attributes:
+      label: Qué pasa
+    validations:
+      required: true
+  - type: textarea
+    id: esperado
+    attributes:
+      label: Qué debería pasar
+    validations:
+      required: true
+  - type: textarea
+    id: pasos
+    attributes:
+      label: Cómo reproducirlo
+      placeholder: |
+        1. Elegir el barrio ...
+        2. ...
+  - type: dropdown
+    id: donde
+    attributes:
+      label: Dónde
+      options:
+        - Móvil (navegador)
+        - Móvil (app instalada)
+        - Ordenador (navegador)
+        - Godot
+  - type: textarea
+    id: capturas
+    attributes:
+      label: Capturas o vídeo

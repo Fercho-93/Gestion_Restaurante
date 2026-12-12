@@ -1,0 +1,24 @@
+name: Ajuste de equilibrio
+description: Algo funciona, pero es demasiado fácil, difícil, lento, caro...
+title: "[Equilibrio] "
+labels: ["tipo: equilibrio"]
+body:
+  - type: textarea
+    id: que
+    attributes:
+      label: Qué notas al jugar
+      placeholder: "Los clientes se van enfadados enseguida en hora punta..."
+    validations:
+      required: true
+  - type: textarea
+    id: objetivo
+    attributes:
+      label: Cómo debería sentirse
+      placeholder: "En hora punta se debería ir alguno, pero no la mitad."
+    validations:
+      required: true
+  - type: textarea
+    id: partida
+    attributes:
+      label: Situación de la partida
+      description: Barrio, día, personal, mesas... lo que ayude a reproducirlo.

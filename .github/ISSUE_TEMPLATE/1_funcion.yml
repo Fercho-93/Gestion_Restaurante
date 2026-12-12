@@ -1,0 +1,43 @@
+name: Función nueva
+description: Algo nuevo que el jugador pueda hacer o ver.
+title: "[Área] "
+labels: ["tipo: función"]
+body:
+  - type: dropdown
+    id: area
+    attributes:
+      label: Área del juego
+      options:
+        - Clientes
+        - Personal
+        - Cocina e inventario
+        - Economía y finanzas
+        - Construcción y mobiliario
+        - Barrio
+        - Gestor
+        - Gráficos y cámara
+        - Interfaz
+        - Técnico
+    validations:
+      required: true
+  - type: textarea
+    id: que
+    attributes:
+      label: Qué quiero
+      description: Descríbelo desde el punto de vista del jugador.
+      placeholder: "Quiero poder... para que..."
+    validations:
+      required: true
+  - type: textarea
+    id: hecho
+    attributes:
+      label: Cuándo está terminado
+      description: Lo que comprobarás en el móvil para darlo por bueno.
+      placeholder: |
+        - [ ] ...
+        - [ ] ...
+  - type: textarea
+    id: referencias
+    attributes:
+      label: Referencias
+      description: Otros juegos, capturas, bocetos o apartados del GDD.

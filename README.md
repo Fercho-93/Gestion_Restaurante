@@ -4,6 +4,9 @@ Juego de gestión de restaurantes para móvil (Android e iOS), hecho con **Godot
 
 - Diseño del juego: [`docs/GDD.md`](docs/GDD.md)
 - Proyecto de Godot: carpeta [`game/`](game/)
+- Cómo trabajamos (flujo, áreas, reglas): [`CLAUDE.md`](CLAUDE.md)
+- Tareas pendientes: [Issues](https://github.com/fercho-93/Gestion_Restaurante/issues) y [hitos](https://github.com/fercho-93/Gestion_Restaurante/milestones)
+- Cambios por versión: [`CHANGELOG.md`](CHANGELOG.md)
 
 ## Jugar en el navegador (también en el móvil)
 
