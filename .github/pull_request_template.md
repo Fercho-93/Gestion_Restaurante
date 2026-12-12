@@ -6,6 +6,9 @@ Cierra #
 
 ## Cómo probarlo en el móvil
 
+<!-- El enlace a la versión de prueba lo deja un comentario automático. Di qué situación
+del menú de pruebas usar para llegar enseguida a lo que cambia. -->
+
 - [ ] ...
 
 ## Capturas

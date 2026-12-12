@@ -1,0 +1,135 @@
+# Publicación automática del juego en GitHub Pages (rama gh-pages):
+# - push a main            → pruebas + versión ESTABLE en https://<usuario>.github.io/<repo>/
+# - push a cualquier rama  → pruebas + versión de PRUEBA en .../pruebas/<rama>/ y enlace en su PR
+# - rama borrada           → se borra su versión de prueba
+# - PR abierto             → comentario con el enlace a su versión de prueba
+name: Publicar
+
+on:
+  push:
+    branches: ['**']
+  delete:
+  pull_request:
+    types: [opened, reopened]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+env:
+  GODOT_VERSION: "4.5"
+
+jobs:
+  publicar:
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    concurrency:
+      group: publicar-${{ github.ref }}
+      cancel-in-progress: true
+    env:
+      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      BRANCH: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Descargar Godot y plantillas web
+        run: |
+          BASE=https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable
+          wget -q $BASE/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip
+          unzip -q Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip
+          mkdir -p $HOME/bin && mv Godot_v${GODOT_VERSION}-stable_linux.x86_64 $HOME/bin/godot
+          echo "$HOME/bin" >> $GITHUB_PATH
+          wget -q $BASE/Godot_v${GODOT_VERSION}-stable_export_templates.tpz
+          TEMPLATES=~/.local/share/godot/export_templates/${GODOT_VERSION}.stable
+          mkdir -p $TEMPLATES
+          unzip -q -j Godot_v${GODOT_VERSION}-stable_export_templates.tpz \
+            'templates/web_nothreads_*' 'templates/version.txt' -d $TEMPLATES
+          rm Godot_v${GODOT_VERSION}-stable_export_templates.tpz
+
+      - name: Pruebas
+        run: |
+          godot --headless --path game --import
+          godot --headless --path game -s res://tests/run_tests.gd
+
+      - name: Nombre de la versión
+        id: nombre
+        run: |
+          SLUG=$(printf '%s' "$BRANCH" | tr '[:upper:]' '[:lower:]' | sed 's/[^a-z0-9._-]/-/g')
+          echo "slug=$SLUG" >> $GITHUB_OUTPUT
+          echo "url=https://${GITHUB_REPOSITORY_OWNER,,}.github.io/${{ github.event.repository.name }}/pruebas/$SLUG/" >> $GITHUB_OUTPUT
+
+      - name: Exportar a web
+        run: |
+          if [ "$BRANCH" = "main" ]; then CHANNEL=estable; else CHANNEL=prueba; fi
+          .github/scripts/exportar.sh . build/web "$CHANNEL" "$BRANCH" "$GITHUB_SHA"
+
+      # Si todavía no hay versión estable publicada (primera vez con gh-pages), se publica
+      # también la de main, para que la web principal no se quede vacía.
+      - name: Preparar la versión estable si falta
+        if: github.ref_name != 'main'
+        run: |
+          REMOTE="https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          if git ls-remote --exit-code --heads "$REMOTE" gh-pages >/dev/null && \
+             git fetch -q --depth 1 "$REMOTE" gh-pages && git cat-file -e FETCH_HEAD:index.html 2>/dev/null; then
+            echo "La versión estable ya está publicada."
+            exit 0
+          fi
+          git fetch -q --depth 1 origin main
+          git worktree add -q ../main-src FETCH_HEAD
+          .github/scripts/exportar.sh ../main-src build/estable estable main "$(git rev-parse FETCH_HEAD)"
+
+      - name: Publicar
+        run: |
+          if [ "$BRANCH" = "main" ]; then
+            .github/scripts/desplegar.sh --raiz build/web
+          elif [ -d build/estable ]; then
+            .github/scripts/desplegar.sh --raiz build/estable --prueba "${{ steps.nombre.outputs.slug }}" build/web
+          else
+            .github/scripts/desplegar.sh --prueba "${{ steps.nombre.outputs.slug }}" build/web
+          fi
+
+      - name: Enlace en el pull request
+        if: github.ref_name != 'main'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          URL: ${{ steps.nombre.outputs.url }}
+        run: .github/scripts/comentar.sh "$BRANCH" "$URL" "${GITHUB_SHA:0:7}"
+
+      - name: Resumen
+        run: |
+          if [ "$BRANCH" = "main" ]; then
+            echo "Versión estable publicada: https://${GITHUB_REPOSITORY_OWNER,,}.github.io/${{ github.event.repository.name }}/" >> $GITHUB_STEP_SUMMARY
+          else
+            echo "Versión de prueba: ${{ steps.nombre.outputs.url }}" >> $GITHUB_STEP_SUMMARY
+          fi
+
+  # Al abrir un PR después de haber subido la rama: deja el enlace a su versión de prueba.
+  enlace:
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Enlace en el pull request
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          BRANCH: ${{ github.head_ref }}
+        run: |
+          SLUG=$(printf '%s' "$BRANCH" | tr '[:upper:]' '[:lower:]' | sed 's/[^a-z0-9._-]/-/g')
+          URL="https://${GITHUB_REPOSITORY_OWNER,,}.github.io/${{ github.event.repository.name }}/pruebas/$SLUG/"
+          SHA="${{ github.event.pull_request.head.sha }}"
+          .github/scripts/comentar.sh "$BRANCH" "$URL" "${SHA:0:7}"
+
+  # Rama borrada (p. ej. al fusionar el PR): fuera su versión de prueba.
+  limpiar:
+    if: github.event_name == 'delete' && github.event.ref_type == 'branch'
+    runs-on: ubuntu-latest
+    env:
+      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      DELETED: ${{ github.event.ref }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Borrar la versión de prueba
+        run: |
+          SLUG=$(printf '%s' "$DELETED" | tr '[:upper:]' '[:lower:]' | sed 's/[^a-z0-9._-]/-/g')
+          .github/scripts/desplegar.sh --quitar "$SLUG"

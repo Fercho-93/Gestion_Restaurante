@@ -1,18 +1,21 @@
-# Gestión Restaurante
+# Gastropolis
 
 Juego de gestión de restaurantes para móvil (Android e iOS), hecho con **Godot 4.5**.
 
 - Diseño del juego: [`docs/GDD.md`](docs/GDD.md)
 - Proyecto de Godot: carpeta [`game/`](game/)
 - Cómo trabajamos (flujo, áreas, reglas): [`CLAUDE.md`](CLAUDE.md)
-- Tareas pendientes: [Issues](https://github.com/fercho-93/Gestion_Restaurante/issues) y [hitos](https://github.com/fercho-93/Gestion_Restaurante/milestones)
+- Tareas pendientes: [Issues](https://github.com/Fercho-93/Gastropolis/issues) y [hitos](https://github.com/Fercho-93/Gastropolis/milestones)
 - Cambios por versión: [`CHANGELOG.md`](CHANGELOG.md)
 
 ## Jugar en el navegador (también en el móvil)
 
-👉 https://fercho-93.github.io/Gestion_Restaurante/
+👉 **Versión estable:** https://fercho-93.github.io/Gastropolis/
 
-Se actualiza solo con cada cambio en `main` (GitHub Actions → GitHub Pages).
+🧪 **Versiones de prueba** (una por rama en desarrollo): https://fercho-93.github.io/Gastropolis/pruebas/
+
+La estable se actualiza sola con cada cambio en `main`; cada rama tiene su versión de prueba,
+con el menú de pruebas (botón **Pruebas** en el borde izquierdo) y su enlace en el pull request.
 En el móvil, gíralo en horizontal.
 
 ## Cómo abrirlo en Godot

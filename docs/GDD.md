@@ -1,6 +1,6 @@
-# Documento de Diseño del Juego (GDD)
+# Gastropolis · Documento de Diseño del Juego (GDD)
 
-> Juego de gestión de restaurantes para móvil (Android + iOS).
+> **Gastropolis**: juego de gestión de restaurantes para móvil (Android + iOS).
 > Documento vivo: se actualiza a medida que avanzamos.
 
 ---
@@ -651,5 +651,5 @@ Hito 1 en curso:
 ## 11. Pendiente de decidir
 
 - Monetización (más adelante).
-- Nombre del juego y del personaje gestor.
+- Nombre del personaje gestor (el juego se llama **Gastropolis**).
 - Moneda y país de ambientación (¿euros/España por defecto?).

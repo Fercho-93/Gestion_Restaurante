@@ -56,6 +56,7 @@ func _initialize() -> void:
 	test_local_expansion()
 	test_open_plan()
 	test_furniture_design()
+	test_debug_tools()
 	await test_camera_follows_fingers()
 	print("\n%d comprobaciones, %d fallos" % [_checks, _failures])
 	quit(1 if _failures > 0 else 0)
@@ -2294,3 +2295,50 @@ func test_local_expansion() -> void:
 	# Un local de alquiler (sin comprar) no se amplía.
 	var classic := RestaurantSim.new(load_data("alternativo"), 9 * 60, 5)
 	check(not classic.can_expand_local() and classic.request_license() != "", "un local de alquiler no se amplía")
+
+
+## Menú de pruebas: adelantar el reloj y los atajos de DebugActions.
+func test_debug_tools() -> void:
+	var clock := SimClock.new(1, 11, 30)
+	var hours := []
+	clock.hour_changed.connect(func(_d, h): hours.append(h))
+	clock.set_speed(0)
+	clock.skip(90)
+	check(clock.get_hour() == 13 and clock.get_minute() == 0, "skip adelanta el reloj aunque esté en pausa")
+	check(hours == [12, 13], "skip emite las horas que pasan")
+	clock.set_speed(16)
+	check(clock.speed == 16, "velocidad x16 del menú de pruebas")
+
+	var sim := RestaurantSim.new(load_data("universitario"), 13 * 60, 777)
+	var money := sim.finances.money
+	DebugActions.add_money(sim, 1000)
+	check(is_equal_approx(sim.finances.money, money + 1000), "sumar dinero")
+	check(sim.finances.income.is_empty(), "el dinero de prueba no cuenta como ingreso")
+	DebugActions.set_reputation(sim, 3.0)
+	check(sim.reputation == 1.0, "reputación limitada a 1")
+	sim.manager.energy = 10.0
+	DebugActions.rest_manager(sim)
+	check(sim.manager.energy == 100.0, "gestor descansado")
+
+	var before := sim.groups.size()
+	var critic := DebugActions.spawn_group(sim, 3, "critico")
+	check(sim.groups.size() == before + 1 and critic.size == 1 and critic.is_critic, "llega un crítico solo")
+	var party := DebugActions.spawn_group(sim, 2, "cumple")
+	check(party.size >= 3 and party.birthday, "llega un cumpleaños de 3 o más")
+	check(not party.people.is_empty(), "con barrio, los clientes de prueba son vecinos")
+
+	for recipe_id in sim.menu:
+		for ingredient_id in sim.recipes[recipe_id]["ingredientes"]:
+			sim.inventory.stock[ingredient_id] = 0.0
+	DebugActions.fill_pantry(sim)
+	var all_cookable := true
+	for recipe_id in sim.menu:
+		all_cookable = all_cookable and sim.inventory.can_make(sim.recipes[recipe_id])
+	check(not sim.menu.is_empty() and all_cookable, "despensa llena para toda la carta")
+
+	var incidents: Array = sim.day_stats["incidencias"].duplicate()
+	DebugActions.inspect_now(sim)
+	check(sim.day_stats["incidencias"].size() == incidents.size() + 1, "inspección en el momento")
+	for i in 240:
+		sim.update(0.25)
+	check(DebugActions.stats(sim).size() == 4, "datos por dentro para el panel")

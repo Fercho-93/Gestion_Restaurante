@@ -1,8 +1,11 @@
 # CLAUDE.md — Reglas del proyecto
 
-Juego de gestión de restaurantes para móvil (en horizontal), hecho con **Godot 4.5**
-(GDScript, renderizador *GL Compatibility*). Se juega en el navegador gracias a GitHub
-Pages: https://fercho-93.github.io/Gestion_Restaurante/
+**Gastropolis**: juego de gestión de restaurantes para móvil (en horizontal), hecho con
+**Godot 4.5** (GDScript, renderizador *GL Compatibility*). Repositorio
+`Fercho-93/Gastropolis`. Se juega en el navegador gracias a GitHub Pages:
+
+- Versión estable (rama `main`): https://fercho-93.github.io/Gastropolis/
+- Versiones de prueba (una por rama): https://fercho-93.github.io/Gastropolis/pruebas/
 
 **Idioma:** todo en **español de España**: textos del juego, comentarios, documentación,
 mensajes de commit, issues y pull requests. Los identificadores de código (funciones,
@@ -29,11 +32,17 @@ Claude propone; el dueño decide. Si una petición choca con el diseño ya acord
    grupo pequeño de tareas relacionadas).
 3. **Pruebas.** Antes de subir: se ejecutan las pruebas (ver abajo) y se añaden pruebas
    nuevas para la lógica nueva. Un cambio visual se comprueba con capturas.
-4. **Pull Request** contra `main`, con la plantilla de `.github/pull_request_template.md`:
-   qué cambia para el jugador, cómo probarlo en el móvil, capturas, issues que cierra
-   (`Cierra #N`). Las pruebas se ejecutan solas en el PR.
-5. **Aprobación.** El dueño lo prueba y fusiona. Al fusionar, se publica en la web.
-6. **Hito cerrado.** Cuando se terminan los issues de un hito: etiqueta de versión
+4. **Versión de prueba.** Cada push a una rama pasa las pruebas y publica esa rama en
+   `…/Gastropolis/pruebas/<rama>/` (la `/` del nombre pasa a `-`). Si falla una prueba,
+   no se publica.
+5. **Pull Request** contra `main`, con la plantilla de `.github/pull_request_template.md`:
+   qué cambia para el jugador, **qué probar en el móvil y cómo llegar a ello con el menú de
+   pruebas**, capturas, issues que cierra (`Cierra #N`). El enlace a la versión de prueba lo
+   deja solo un comentario automático en el PR.
+6. **Aprobación.** El dueño juega la versión de prueba en el móvil y, si está bien,
+   fusiona. Al fusionar se publica la versión estable y, al borrar la rama, su versión de
+   prueba desaparece.
+7. **Hito cerrado.** Cuando se terminan los issues de un hito: etiqueta de versión
    (`v0.N`), entrada en `CHANGELOG.md` y partida de prueba completa en el móvil.
 
 ## Organización de GitHub
@@ -46,6 +55,27 @@ Claude propone; el dueño decide. Si una petición choca con el diseño ya acord
 - **Hitos** = los hitos de la hoja de ruta del GDD (apartado 9).
 - **Plantillas de issue** en `.github/ISSUE_TEMPLATE/`: función nueva, error, ajuste de
   equilibrio.
+- **Publicación**: `.github/workflows/publicar.yml` con los scripts de `.github/scripts/`
+  (`exportar.sh`, `desplegar.sh`, `comentar.sh`). GitHub Pages sirve la rama `gh-pages`,
+  que se rehace en cada publicación (un solo commit): no se toca a mano.
+
+## Cómo se prueba (QA)
+
+- **Versión visible:** abajo a la izquierda, siempre: canal (`estable`, `prueba`, `local`),
+  rama, commit y fecha. Lo escribe la publicación en `game/build_info.gd`; el archivo del
+  repositorio dice `local`.
+- **Menú de pruebas** (`game/debug/debug_tools.gd`, autoload `DebugTools`): botón
+  **Pruebas** en el borde izquierdo, en todas las versiones salvo la estable. Adelantar el
+  tiempo, velocidades x8/x16, dinero, reputación, clientes, críticos, cumpleaños,
+  inspecciones y **situaciones preparadas** (restaurante montado, local vacío, hora punta de
+  comida y cena, al borde de la quiebra). La lógica está en
+  `game/simulation/debug_actions.gd` (probada en `game/tests`) y en `Game.fast_forward` /
+  `Game.start_scenario`.
+- **Regla:** cuando una función nueva tarde en verse jugando normalmente, se añade al menú
+  el atajo o la situación preparada para llegar a ella, y se explica en el PR.
+- **Capturas sin móvil** (sesiones en la nube): `xvfb-run -s "-screen 0 1280x720x24" godot
+  --path game --rendering-driver opengl3 -s <script>` con un script que cambie de escena,
+  use `DebugTools` y guarde `get_viewport().get_texture().get_image()` en PNG.
 
 ## Comandos
 
@@ -59,7 +89,7 @@ godot --headless --path game --import
 
 Si `godot` no está instalado (sesiones en la nube), se descarga el binario de Linux de
 `https://github.com/godotengine/godot/releases/download/4.5-stable/Godot_v4.5-stable_linux.x86_64.zip`,
-igual que hace `.github/workflows/pages.yml`.
+igual que hace `.github/workflows/publicar.yml`.
 
 ## Estructura del código
 
@@ -69,7 +99,9 @@ game/
   data/        contenido en JSON (recetas, ingredientes, muebles, barrios, perfiles...)
   scenes/      escenas visuales: inicio, mundo 3D, personajes, modo construcción
   ui/          interfaz: HUD, ordenador del despacho, panel de construcción, diálogos
+  debug/       menú de pruebas (solo en versiones de prueba)
   tests/       pruebas automáticas (run_tests.gd)
+  build_info.gd  versión del juego (la reescribe la publicación)
 docs/
   GDD.md         documento de diseño: la "biblia" del juego
   MOBILIARIO.md  diseño detallado de muebles, colecciones y ambiente
