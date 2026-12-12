@@ -61,6 +61,10 @@ Claude propone; el dueño decide. Si una petición choca con el diseño ya acord
 
 ## Cómo se prueba (QA)
 
+- **Apps a pantalla completa:** la estable (`…/Gastropolis/`) y «Gastropolis Prueba»
+  (`…/Gastropolis/pruebas/ultima/`, copia fija de la última rama publicada) se instalan en el
+  móvil desde Safari/Chrome («Añadir a pantalla de inicio»). El manifiesto de la app se
+  corrige al exportar para que abra `./` (index.html), no el archivo del commit.
 - **Versión visible:** abajo a la izquierda, siempre: canal (`estable`, `prueba`, `local`),
   rama, commit y fecha. Lo escribe la publicación en `game/build_info.gd`; el archivo del
   repositorio dice `local`.

@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Publica en la rama gh-pages (de ahí sirve GitHub Pages):
 #   --raiz <carpeta>               la versión estable, en la raíz de la web
-#   --prueba <nombre> <carpeta>    una versión de prueba, en pruebas/<nombre>/
+#   --prueba <nombre> <carpeta>    una versión de prueba, en pruebas/<nombre>/ y, copiada, en
+#                                  pruebas/ultima/ (dirección fija para instalarla como app)
 #   --quitar <nombre>              borra pruebas/<nombre>/
 # Además borra las versiones de prueba de ramas que ya no existen y rehace pruebas/index.html.
 # gh-pages se guarda siempre como un único commit (no acumula historial de builds) y, si
@@ -37,8 +38,10 @@ for attempt in 1 2 3 4 5; do
   fi
   mkdir -p site/pruebas
   for name in "${!ADD[@]}"; do
-    rm -rf "site/pruebas/$name" && mkdir -p "site/pruebas/$name"
-    cp -r "${ADD[$name]}"/. "site/pruebas/$name/"
+    for dest in "$name" ultima; do
+      rm -rf "site/pruebas/$dest" && mkdir -p "site/pruebas/$dest"
+      cp -r "${ADD[$name]}"/. "site/pruebas/$dest/"
+    done
   done
   for name in "${REMOVE[@]}"; do rm -rf "site/pruebas/$name"; done
 
@@ -49,17 +52,24 @@ for attempt in 1 2 3 4 5; do
   for dir in site/pruebas/*/; do
     [ -d "$dir" ] || continue
     name=$(basename "$dir")
-    [ -n "${ALIVE[$name]:-}" ] || rm -rf "$dir"
+    [ "$name" = ultima ] || [ -n "${ALIVE[$name]:-}" ] || rm -rf "$dir"
   done
 
   # Índice de versiones de prueba.
   {
     echo '<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
     echo '<title>Gastropolis · versiones de prueba</title><style>body{font-family:system-ui,sans-serif;max-width:720px;margin:2em auto;padding:0 1em;color:#24324d}a{color:#2f6fc4}li{margin:.8em 0}small{color:#6b778c}</style></head><body>'
-    echo '<h1>Gastropolis · versiones de prueba</h1><p><a href="../">Versión estable</a></p><ul>'
+    echo '<h1>Gastropolis · versiones de prueba</h1><p><a href="../">Versión estable</a></p>'
+    if [ -f site/pruebas/ultima/version.txt ]; then
+      mapfile -t info < site/pruebas/ultima/version.txt
+      echo "<p><b><a href=\"ultima/\">Última versión de prueba</a></b> (${info[0]} · ${info[1]} · ${info[2]})<br>"
+      echo '<small>Dirección fija: instálala una vez como app («Compartir → Añadir a pantalla de inicio») y abrirá siempre la última prueba subida, a pantalla completa.</small></p>'
+    fi
+    echo '<h2>Por rama</h2><ul>'
     for dir in site/pruebas/*/; do
       [ -f "$dir/version.txt" ] || continue
       name=$(basename "$dir")
+      [ "$name" = ultima ] && continue
       mapfile -t info < "$dir/version.txt"
       echo "<li><a href=\"$name/\">${info[0]}</a><br><small>commit ${info[1]} · ${info[2]}</small></li>"
     done

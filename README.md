@@ -16,6 +16,21 @@ Juego de gestión de restaurantes para móvil (Android e iOS), hecho con **Godot
 
 La estable se actualiza sola con cada cambio en `main`; cada rama tiene su versión de prueba,
 con el menú de pruebas (botón **Pruebas** en el borde izquierdo) y su enlace en el pull request.
+
+### A pantalla completa en el móvil
+
+En el iPhone, Safari no deja que una web ocupe toda la pantalla: hay que instalarla como app.
+Abre la dirección en **Safari**, pulsa **Compartir → Añadir a pantalla de inicio** y juega
+desde el icono (en horizontal, sin barras). En Android, Chrome: menú **⋮ → Instalar app**.
+
+| App | Dirección para instalarla | Qué abre |
+|---|---|---|
+| **Gastropolis** | https://fercho-93.github.io/Gastropolis/ | la versión estable |
+| **Gastropolis Prueba** | https://fercho-93.github.io/Gastropolis/pruebas/ultima/ | la última versión de prueba subida, sea de la rama que sea |
+
+Las dos se actualizan solas: al abrirlas cargan la versión más reciente (la esquina de
+abajo a la izquierda dice cuál es). Si alguna vez se queda en una versión antigua, ciérrala
+del todo y vuelve a abrirla.
 En el móvil, gíralo en horizontal.
 
 ## Cómo abrirlo en Godot
