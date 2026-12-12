@@ -73,7 +73,15 @@ for attempt in 1 2 3 4 5; do
   git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
     commit -q -m "Publicación ${GITHUB_SHA:0:7}"
   if git push -q --force-with-lease="gh-pages:$OLD" origin publicado:gh-pages; then
-    echo "Publicado."
+    echo "Publicado en gh-pages."
+    # Lo que sube el robot de GitHub Actions no dispara solo la web: se pide expresamente.
+    if [ -z "${PAGES_REMOTE:-}" ]; then
+      if gh api -X POST "repos/$GITHUB_REPOSITORY/pages/builds" --jq '.status' ; then
+        echo "GitHub Pages está actualizando la web."
+      else
+        echo "::warning::No se pudo pedir a GitHub Pages que actualice la web. Comprueba en Settings → Pages que la fuente sea «Deploy from a branch», rama gh-pages, carpeta / (root)."
+      fi
+    fi
     exit 0
   fi
   cd ..
